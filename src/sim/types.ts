@@ -1,7 +1,7 @@
 import type { V3 } from '../core/math.ts';
 
 export const TICK = 1 / 60;
-export const enum PS { Walk, Grip, Tumble, GetUp, Hang, PullUp, Ladder, Line, Sit, Dragged, Pant, Lost, BellRope }
+export const enum PS { Walk, Grip, Tumble, GetUp, Hang, PullUp, Ladder, Line, Sit, Dragged, Pant, Lost, BellRope, Ride }
 export const enum Tool { Rope, Wedge, Lantern, Pulley }
 export const TOOL_NAMES = ['Rope', 'Wedge', 'Lantern', 'Pulley'];
 export const SHOUTS = ['Pull!', 'Stop!', 'Let go!', 'Help!', 'Shhh!', 'Ha ha!'];
@@ -33,7 +33,7 @@ export interface Input { mx: number; my: number; yaw: number; b: number }
 export type Cmd =
   | { t: 'grip' } | { t: 'interact' } | { t: 'use' } | { t: 'shove' } | { t: 'stow' }
   | { t: 'shout'; i: number } | { t: 'ping'; x: number; y: number; z: number }
-  | { t: 'buy'; i: number } | { t: 'return' } | { t: 'jump' } | { t: 'ready'; v: boolean };
+  | { t: 'buy'; i: number } | { t: 'return' } | { t: 'jump' } | { t: 'heave' } | { t: 'level'; v: number } | { t: 'ready'; v: boolean };
 
 export interface PlayerDyn {
   id: number;
@@ -51,9 +51,14 @@ export interface CartDyn { x: number; y: number; z: number; qx: number; qy: numb
 export interface Wolf { x: number; y: number; z: number; yaw: number; st: number; t: number; target: number; scares: number; sp: number }
 export const enum WS { Creep, Crouch, Leap, Drag, Flee, Gone }
 
-export interface ToolState { st: 'hook' | 'held' | 'ground' | 'used'; p: number; x: number; y: number; z: number; t: number }
-export interface Stats { letgo: number; fall: number; falls: number; bites: number; shouts: number; push: number; rescues: number; wedges: number }
-export const newStats = (): Stats => ({ letgo: 0, fall: 0, falls: 0, bites: 0, shouts: 0, push: 0, rescues: 0, wedges: 0 });
+export interface ToolState { st: 'hook' | 'held' | 'ground' | 'used' | 'gone'; p: number; x: number; y: number; z: number; t: number }
+export interface Stats { letgo: number; fall: number; falls: number; bites: number; shouts: number; push: number; rescues: number; wedges: number; heaves: number; ride: number; rolls: number; catches: number; fixes: number; shoves: number }
+export const newStats = (): Stats => ({ letgo: 0, fall: 0, falls: 0, bites: 0, shouts: 0, push: 0, rescues: 0, wedges: 0, heaves: 0, ride: 0, rolls: 0, catches: 0, fixes: 0, shoves: 0 });
+
+/** A boulder on its way down the path. Its place follows from the time, see rollAt(). */
+export interface Roll { id: number; t: number; s: number; v: number; lat: number; off: number; side: number }
+/** The thieving bird: flying in 0, on its way to or at a perch 1, leaving 3. */
+export interface Thief { tool: number; st: number; t: number; d: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hops: number }
 
 /** Slow state. Every top-level key is compared and sent on its own when it changes. */
 export interface Shared {
@@ -81,6 +86,16 @@ export interface Shared {
   returning: number;        // seconds until the cart returns to its waystone, 0 when idle
   stuck: boolean;
   teach: string[];
+  level: number;            // 0 Stroll, 1 Climb, 2 Legend
+  storm: number;            // route metre the storm has reached, -999 without one
+  forge: number;            // reforges left, -1 without a limit
+  lost: boolean;
+  beat: { t: number; combo: number };   // moment of the next heave on the simulation clock
+  wheel: { i: number; t: number } | null;
+  thief: Thief | null;
+  rolls: Roll[];
+  gale: number;             // start of the warning, 0 without wind
+  clapper: number;          // since when the clapper is loose, 0 when fast
   code: string;
 }
 

@@ -10,5 +10,6 @@ export async function newSim(players: number, practice = false) {
   const t = new Terrain(gunzipSync(readFileSync(new URL('../public/world.bin', import.meta.url))));
   const sim = new Sim(t, buildProps(t), practice);
   for (let i = 0; i < players; i++) sim.join('Bot' + i, i);
+  sim.S.level = 0;
   return sim;
 }

@@ -61,6 +61,7 @@ export function findAction(w: World, me: PlayerDyn, P: Props): Action | null {
     return null;
   }
   if (me.st === PS.BellRope) return { id: 'ring', key: 'F', verb: 'Pull together', x: me.x, y: me.y + 2, z: me.z };
+  if (me.st === PS.Ride) return F('hopoff', 'Hop off', { x: me.x, y: me.y + 1.6, z: me.z });
   if (me.st === PS.Sit) return F('stand', 'Stand up', { x: me.x, y: me.y + 1.2, z: me.z });
   if (!free) return null;
 
@@ -98,6 +99,10 @@ export function findAction(w: World, me: PlayerDyn, P: Props): Action | null {
     if (me.y < ld.y0 + 2) add(F('ladder', 'Climb', { x: ld.x, y: ld.y0 + 1.2, z: ld.z + 0.5 }, i), 1.9, 0.4);
     else if (Math.abs(me.y - ld.y1) < 1.5) add(F('ladderdown', 'Climb down', { x: ld.tx, y: ld.y1 + 0.8, z: ld.tz }, i), 1.5, 0.8);
   }
+
+  // A loose wheel, and the seat beside the bell.
+  if (S.wheel && !S.tipped) add(F('fixwheel', 'Fix the wheel', cartPoint(c, S.wheel.i % 2 ? 1.05 : -1.05, 0.5, S.wheel.i < 2 ? -1.08 : 1.08), 0, true), 1.9, -6);
+  if (S.phase === 'run' && !S.tipped && !S.lift.line && c.speed < 3.4 && !w.players.some((p) => p.st === PS.Ride && S.players[p.id]?.on)) for (const x of [-1.05, 1.05]) add(F('ride', S.clapper ? 'Climb on, hold the clapper' : 'Climb onto the cart', cartPoint(c, x, 1.1, -0.1)), 1.5, S.clapper ? -3 : 0.75);
 
   // Wedge.
   if (held === Tool.Wedge && !S.wedge && !S.tipped) {

@@ -9,6 +9,7 @@ import { ROUTE, sampleAt } from '../world/route.ts';
 import { findAction, heldTool, ladderOf, lineOf } from './actions.ts';
 import { HANDLES, HOOKS } from './cart.ts';
 import type { Sim } from './sim.ts';
+import { BEAT, GALE, rollAt, SEAT, thiefAt } from './trouble.ts';
 import { B, PS, Tool } from './types.ts';
 
 interface Mem { cd: number; last: { x: number; z: number }; still: number; dodge: number; side: number }
@@ -18,6 +19,11 @@ export class Bots {
   resting = false;
   wedges = true;
   note = '';
+  /** 1 plays like an expert, 0.5 like an average team, 0 ignores everything new. */
+  skill = 1; private seed = 7; private beatDone = [0, 0, 0, 0]; private callT = 0; private mind: Record<string, boolean> = {};
+  private rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
+  /** Decide once per occasion whether this bot reacts to it. */
+  private does(key: string) { return (this.mind[key] ??= this.rnd() < 0.25 + 0.75 * this.skill); }
   constructor(public sim: Sim, public ids: number[]) {}
 
   private cmd(id: number, t: any, cd = 0.35) {
@@ -64,6 +70,28 @@ export class Bots {
   }
   private idle(id: number, b = 0) { this.sim.players[id].input = { ...this.sim.players[id].input, mx: 0, my: 0, b }; }
 
+  private heaving(ids: number[]) {
+    const s = this.sim, S = s.S, c = s.cart, g = ids.filter((i) => s.players[i].st === PS.Grip); if (this.skill <= 0 || g.length < ids.filter((i) => s.players[i].st !== PS.Ride).length || !g.length || S.wedge || this.resting || S.gale) return;
+    const want = c.slope > 8 || (S.storm > -900 && s.cartS - S.storm < 45 && c.slope > -3); if (!want && !S.beat.combo) return; if (Math.min(...g.map((i) => s.players[i].stam)) < 30) return;
+    if (S.beat.t > 0) { for (const i of g) if (this.beatDone[i] !== S.beat.t) { const off = (this.rnd() + this.rnd() - 1) * (1 - this.skill) * 0.9; if (s.time > S.beat.t + off - 0.02) { this.beatDone[i] = S.beat.t; s.command(i, { t: 'heave' }); } } this.callT = s.time; }
+    else if (want && s.time - this.callT > 1.6) { this.callT = s.time; for (const i of g) if (this.rnd() < 0.5 + 0.5 * this.skill) s.command(i, { t: 'heave' }); }
+  }
+  /** Special jobs. Returns true while this bot is busy with one. */
+  private job(id: number, k: number, ids: number[]): boolean {
+    const s = this.sim, S = s.S, c = s.cart, p = s.players[id], last = k === ids.length - 1; if (this.skill <= 0) return false;
+    for (const o of S.rolls) if (!o.off && s.time > o.t && this.does('r' + o.id + id)) { const q = rollAt(o, s.time); if (hypot(q.x - p.x, q.z - p.z) < 2.9) this.cmd(id, 'shove', 0.5); }
+    if (S.gale && this.does('g' + S.gale + id)) { const q = s.time - S.gale; if (q > GALE.warn - 0.6 && q < GALE.warn + GALE.blow + 0.1) { if (p.st === PS.Grip || p.st === PS.Walk || p.st === PS.Ride) { this.idle(id, B.Brace); return true; } } }
+    if (!last) return false;
+    if (p.st === PS.Ride) { this.idle(id); if (!S.clapper || !this.does('c' + S.clapper)) this.cmd(id, 'interact', 0.6); return true; }
+    const calm = Math.abs(c.slope) < 9 || S.wedge || ids.length > 2;
+    if (S.wheel && calm && this.does('w' + S.wheel.t)) {
+      if (p.act?.id === 'fixwheel') { this.idle(id, B.Interact); return true; } if (p.st === PS.Grip) { this.cmd(id, 'grip'); return true; }
+      const q = c.at(S.wheel.i % 2 ? 1.75 : -1.75, 0, S.wheel.i < 2 ? -1.08 : 1.08); if (p.st === PS.Walk) { if (this.go(id, q.x, q.z, 0.6)) { this.idle(id, B.Interact); this.cmd(id, 'interact'); } this.note = 'wheel'; return true; }
+    }
+    if (S.clapper && calm && this.does('c' + S.clapper)) { if (p.st === PS.Grip) { this.cmd(id, 'grip'); return true; } const q = c.at(-1.75, 0, -0.1); if (p.st === PS.Walk) { if (this.go(id, q.x, q.z, 0.6)) { const a = findAction(s, p, s.props); if (a?.id === 'ride') this.cmd(id, 'interact'); else this.go(id, c.x, c.z, 0.2); } this.note = 'clapper'; return true; } }
+    if (S.thief && calm && ids.length > 1 && this.does('t' + S.thief.tool + Math.floor(S.time / 60))) { const q = thiefAt(S.thief, s.time); if (S.thief.st === 0 && q.k > 0.8) this.cmd(id, 'shove', 0.5); if (S.thief.st === 1) { if (p.st === PS.Grip) { this.cmd(id, 'grip'); return true; } if (p.st === PS.Walk) { this.go(id, S.thief.tx, S.thief.tz, 0.4); this.note = 'thief'; return true; } } }
+    return false;
+  }
   step(dt: number) {
     const s = this.sim, S = s.S, c = s.cart;
     for (const m of this.mem) m.cd -= dt;
@@ -103,10 +131,13 @@ export class Bots {
     const held = heldTool(s, wb);
     const wantWedge = this.wedges && held !== Tool.Wedge && !S.wedge && S.tools[Tool.Wedge].st === 'hook' && (!steep || (this.resting && ids.length > 1)) && c.speed < 3;
 
+    this.heaving(ids);
+    const fixing = this.skill > 0 && !!S.wheel && this.does('w' + S.wheel.t);
     ids.forEach((id, k) => {
       const p = s.players[id];
       if (busy(id)) return;
       if (p.st === PS.Ladder) { p.input = { mx: 0, my: 1, yaw: 0, b: 0 }; return; }
+      if (this.job(id, k, ids)) return;
       if (p.st === PS.Hang || p.st === PS.PullUp) return;
       if (p.st !== PS.Walk && p.st !== PS.Grip) { this.idle(id); if (p.st === PS.Sit) this.cmd(id, 'interact'); return; }
       if (k === 0 && wantWedge && c.speed < 0.6) {
@@ -125,7 +156,7 @@ export class Bots {
         return;
       }
       // Gripping: steer along the route.
-      const waiting = ids.some((i) => s.players[i].st !== PS.Grip);
+      const waiting = ids.some((i) => s.players[i].st !== PS.Grip && s.players[i].st !== PS.Ride) && !(S.thief && !fixing && ids.length > 2);
       let look = 3.4, b = 0;
       const s0 = ROUTE[(s as any).ri].s;
       const lift = LIFTS.find((l) => hypot(c.x - l.e, c.z + l.n) < 7 && c.y < l.top - 2);
@@ -235,3 +266,4 @@ export class Bots {
     });
   }
 }
+void BEAT; void SEAT;

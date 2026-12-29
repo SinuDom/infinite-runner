@@ -31,6 +31,7 @@ export interface Drive {
   drift: { x: number; z: number } | null;  // wind
   ice: boolean; rims: boolean;
   turn: number;      // extra factor on turning speed
+  pace: number;      // factor on the walking speed: heaving, loose wheel
 }
 
 export class Cart {
@@ -143,9 +144,9 @@ export class Cart {
       const roll = d.ice ? 40 : 150;
       const grip = d.ice ? (d.rims ? 0.8 : 0.45) : 1;
       // Long direction: the team pushes toward a target speed, everything else only resists.
-      const dir = Math.sign(d.push), cap = Math.abs(d.push) * grip;
+      const dir = Math.sign(d.push), cap = Math.abs(d.push) * grip * (d.pace > 1 ? 1.3 : 1);
       const part = d.full > 0 ? clamp(Math.abs(d.push) / d.full, 0, 1) : 0;
-      const want = dir * targetSpeed(dir * slope) * (0.35 + 0.65 * part);
+      const want = dir * targetSpeed(dir * slope) * (0.35 + 0.65 * part) * d.pace;
       let X = MASS * gl;
       let F = 0;
       if (dir !== 0) {

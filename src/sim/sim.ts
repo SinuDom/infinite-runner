@@ -8,12 +8,13 @@ import { bellRopeSpot, cartLocal, cartPoint, findAction, findHandle, heldTool, l
 import { Cart, HANDLES, HOOKS, RING } from './cart.ts';
 import { Mover, newMob, type Mob } from './mover.ts';
 import { Phys, quatYPR } from './phys.ts';
+import { GALE, galeAt, LEVELS, SEAT, Trouble } from './trouble.ts';
 import {
   B, newStats, PS, SHOUTS, TICK, Tool, Up, UPGRADES, WS,
   type Cmd, type GameEvent, type Input, type PlayerDyn, type Shared, type ToolState, type Wolf, type World,
 } from './types.ts';
 
-export interface SaveData { v: 1; camp: number; time: number; up: number; scraps: number; wallet: number; bell: number; best: number; falls: number }
+export interface SaveData { v: 1; camp: number; time: number; up: number; scraps: number; wallet: number; bell: number; best: number; falls: number; level?: number; forge?: number }
 
 /** Newtons per player by team size. */
 export const FORCE = [0, 1800, 900, 650, 520];
@@ -50,10 +51,11 @@ export class Sim implements World {
   private R = rng((Math.random() * 1e9) | 0);
   private F1 = 0;                       // current newtons per player
   private hint = -1; private ri = 0;    // nearest route index
-  private boulders: { t: number; x: number; y: number; z: number; done: boolean }[] = [];
+  trouble: Trouble;
+  boulders: { t: number; x: number; y: number; z: number; done: boolean }[] = [];
   private react = -99; private wolfEnd = 0; private snowPush = 0;
   private warned = false;
-  private parked = true;
+  parked = true;
   private stuckT = 0; private lx = 0; private lz = 0;
   private lostT = 0; private tipT = 0; private rightT = -1; private rightFrom: any = null;
   private campT = 0; private healed = -1; private lastSafeY = 0; private gust = -1;
@@ -65,12 +67,13 @@ export class Sim implements World {
   constructor(public terrain: Terrain, public props: Props, practice = false) {
     this.phys = new Phys(terrain, props);
     this.cart = new Cart(this.phys);
-    this.practice = practice;
+    this.practice = practice; this.trouble = new Trouble(this);
     this.S = {
       phase: 'lobby', players: [0, 1, 2, 3].map((id) => ({ id, name: '', porter: id, on: false, ready: false })), time: 0, best: 0, gate: 0, bell: 100,
       tools: [0, 1, 2, 3].map(() => ({ st: 'hook', p: -1, x: 0, y: 0, z: 0, t: 0 }) as ToolState), rope: { cart: false, anchor: -1 }, wedge: false, tipped: false, runaway: false,
       lift: { frame: 0, line: false, y: 0, ph: 'idle', t: 0 }, ws: 0, wsMask: [0, 0], camp: -1, campMask: 0, inCamp: -1, scraps: 0, wallet: 0, open: 0, up: 0,
       aval: null, ice: { t: 0, broken: false }, end: { step: 0, t: 0, gripped: 0, swing: 0 }, stats: [0, 1, 2, 3].map(newStats), falls: 0, returning: 0, stuck: false, teach: [], code: '',
+      level: 1, storm: -999, forge: 2, lost: false, beat: { t: 0, combo: 0 }, wheel: null, thief: null, rolls: [], gale: 0, clapper: 0,
     };
     for (let i = 0; i < 4; i++) this.players.push(this.makePlayer(i));
     this.cart.place(0, 0, 0, 0);
@@ -122,7 +125,7 @@ export class Sim implements World {
     this.emit('left', { p: id });
   }
   start(save?: SaveData) {
-    this.S.phase = 'run';
+    this.S.phase = 'run'; if (save) this.S.level = save.level ?? 1; this.S.forge = save?.forge ?? LEVELS[this.S.level].forge; this.trouble.reset(save ? this.props.camps[save.camp].s : 0);
     this.F1 = FORCE[teamSize(this)];
     if (save) {
       const S = this.S;
@@ -141,11 +144,12 @@ export class Sim implements World {
   }
   saveData(): SaveData {
     const S = this.S;
-    return { v: 1, camp: S.camp, time: S.time, up: S.up, scraps: S.scraps, wallet: S.wallet, bell: S.bell, best: S.best, falls: S.falls };
+    return { v: 1, camp: S.camp, time: S.time, up: S.up, scraps: S.scraps, wallet: S.wallet, bell: S.bell, best: S.best, falls: S.falls, level: S.level, forge: S.forge };
   }
   dispose() { this.phys.world.free(); }
   get on() { return this.players.filter((p) => this.S.players[p.id].on); }
   get cartS() { return ROUTE[this.ri].s; }
+  get routeIndex() { return this.ri; }
 
   // ---------------------------------------------------------------- orders
   command(id: number, c: Cmd) {
@@ -168,6 +172,8 @@ export class Sim implements World {
       case 'interact': this.interact(p); break;
       case 'use': this.use(p); break;
       case 'jump': if (p.st === PS.Hang && p.t > 0.25) { p.st = PS.PullUp; p.t = 0; } break;
+      case 'heave': this.trouble.heave(id); break;
+      case 'level': if (S.phase === 'lobby' && id === 0 && LEVELS[c.v]) S.level = c.v; break;
       case 'stow': {
         const h = heldTool(this, id);
         if (h >= 0) { if (h === Tool.Rope) S.rope = { cart: false, anchor: -1 }; this.hook(h); this.emit('stow', { p: id, i: h }); }
@@ -183,6 +189,7 @@ export class Sim implements World {
           this.addNoise(10, p.x, p.y, p.z);
           const w = this.wolves.filter((q) => q.st < WS.Drag && dist2d(q, p) < 9).sort((a, b) => dist2d(a, p) - dist2d(b, p))[0];
           if (w) this.scare(w);
+          this.trouble.scare(id, 7, false);
         }
         break;
       }
@@ -264,6 +271,7 @@ export class Sim implements World {
   private interact(p: P) {
     const S = this.S;
     if (p.st === PS.Sit) { p.st = PS.Walk; p.t = 0; return; }
+    if (p.st === PS.Ride) { this.hopOff(p); return; }
     const a = findAction(this, p, this.props);
     if (!a || a.key === 'LMB') return;
     switch (a.id) {
@@ -298,6 +306,8 @@ export class Sim implements World {
         p.st = PS.Line; p.t = 0; p.handle = [0, 1, 2, 3].find((k) => !used.includes(k)); p.edge = null;
         break;
       }
+      case 'fixwheel': p.act = { id: 'fixwheel', t: 0, i: 0 }; this.emit('kneel', { p: p.id }); break;
+      case 'ride': p.st = PS.Ride; p.t = 0; p.act = null; p.edge = null; this.emit('aboard', { p: p.id, x: p.x, y: p.y, z: p.z }); this.teach('ride', 'Riding keeps the bell quiet and safe. The others push harder.'); break;
       case 'pullin': p.act = { id: 'pullin', t: 0, i: a.i }; break;
       case 'right': p.act = { id: 'right', t: 0, i: 0 }; break;
       case 'ladder': case 'ladderdown': {
@@ -315,6 +325,9 @@ export class Sim implements World {
       }
       case 'ring': this.ringTimes[p.id] = this.time; this.emit('ringpull', { p: p.id }); break;
     }
+  }
+  private hopOff(p: P) {
+    for (const [x, z] of [[-1.9, -0.6], [1.9, -0.6], [0, 3.4], [0, -3.2]]) { const q = this.cart.at(x, 0, z), f = this.phys.floor(q.x, this.cart.y + 1.8, q.z, 4); if (f > -900 && Math.abs(f - this.cart.y) < 1.5) { p.st = PS.Walk; p.t = 0; this.setMob(p, q.x, f, q.z); return; } }
   }
   private ropeDone() {
     const r = this.S.rope;
@@ -339,7 +352,7 @@ export class Sim implements World {
   }
   private shove(p: P) {
     if (p.shoveCd > 0 || (p.st !== PS.Walk && p.st !== PS.Grip)) return;
-    p.shoveCd = 2;
+    p.shoveCd = 2; this.S.stats[p.id].shoves++; this.trouble.scare(p.id, 3.2, true);
     this.emit('shove', { p: p.id, x: p.x, y: p.y + 1, z: p.z });
     const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) };
     for (const o of this.on) {
@@ -442,9 +455,11 @@ export class Sim implements World {
     this.hint = -1; this.parked = true; this.stuckT = 0;
     this.lastSafeY = w.cy;
     this.emit('returned', { x: w.x, y: w.y, z: w.z });
+    S.wheel = null; S.rolls = []; S.gale = 0; if (S.storm > this.sAt(w.cx, w.cy, w.cz) - 40) S.storm = this.sAt(w.cx, w.cy, w.cz) - 40;
     for (const p of this.on) if (dist3d(p, c) > 14 || Math.abs(p.y - c.y) > 4 || p.st === PS.Lost || p.st === PS.Hang) this.toCart(p);
   }
-  private toCart(p: P) {
+  private sAt(x: number, y: number, z: number) { return ROUTE[nearestRoute(x, y, z)].s; }
+  toCart(p: P) {
     const c = this.cart;
     let best = null;
     for (const [lx, lz] of [[0, 3.6], [-1.9, 2.6], [1.9, 2.6], [-2.2, 0], [2.2, 0], [0, -3.4]]) {
@@ -463,11 +478,15 @@ export class Sim implements World {
     const S = this.S;
     if (S.end.step > 0 || S.phase !== 'run') return;
     if (S.up & (1 << Up.Springs)) n *= 0.6;
+    n *= LEVELS[S.level].hurt;
     S.bell = Math.max(0, S.bell - n);
     if (S.bell <= 0 && this.breakT <= 0) { this.breakT = 3.2; this.emit('break', { x: this.cart.x, y: this.cart.y, z: this.cart.z }); }
   }
   private reforge() {
     const S = this.S;
+    // No bronze left to mend it with: the mountain wins this time.
+    if (S.forge === 0) { S.lost = true; S.phase = 'results'; for (const p of this.on) if (p.st === PS.Grip) this.release(p, false); this.emit('lost', { x: this.cart.x, y: this.cart.y, z: this.cart.z }); this.emit('results'); return; }
+    if (S.forge > 0) S.forge--;
     S.bell = 60;
     const k = Math.max(0, S.camp);
     if (S.camp < 0) { S.ws = 0; } else {
@@ -477,7 +496,8 @@ export class Sim implements World {
     this.doReturn();
     if (S.camp >= 0) { const c = this.props.camps[k], s = sampleAt(c.s); this.cart.place(s.x, s.y, s.z, Math.atan2(-s.tx, -s.tz)); this.healed = k; }
     this.noise = 0; this.wolves = []; this.boulders = []; S.aval = null;
-    this.on.forEach((p) => this.toCart(p));
+    this.on.forEach((p) => this.toCart(p)); this.trouble.reset(this.cart.long === 0 ? this.sAt(this.cart.x, this.cart.y, this.cart.z) : S.best);
+    this.emit('reforged', { i: S.forge });
   }
 
   cartDyn() {
@@ -505,6 +525,7 @@ export class Sim implements World {
 
     for (const p of this.on) this.stepPlayer(p, dt);
     this.stepActs(dt);
+    this.trouble.step(dt);
     this.stepLift(dt);
     this.stepCart(dt, sp);
     this.phys.world.step();
@@ -531,7 +552,7 @@ export class Sim implements World {
     p.topY = Math.max(p.y, p.topY - dt * 1.5);
     let use = 0;
     const len = Math.min(1, hypot(i.mx, i.my));
-    const gustV = this.gustAt(p.x, p.y, p.z);
+    const gustV = this.gustAt(p.x, p.y, p.z), gale = galeAt(S, this.time); if (gale > 0) { const r = ROUTE[this.ri]; gustV.x -= r.tx * gale * (i.b & B.Brace ? 0.15 : 1.5); gustV.z -= r.tz * gale * (i.b & B.Brace ? 0.15 : 1.5); }
     switch (p.st) {
       case PS.Walk: {
         const run = (i.b & B.Run) !== 0 && len > 0.1 && !p.runlock && p.stam > 0;
@@ -646,6 +667,10 @@ export class Sim implements World {
         if (stop && p.t > 0.12) { p.st = PS.Walk; p.t = 0; p.handle = -1; this.setMob(p, p.x, p.y, p.z); }
         break;
       }
+      case PS.Ride: {
+        S.stats[p.id].ride += dt; if (i.b & B.Jump && p.t > 0.5) this.hopOff(p); else if (S.tipped || S.lift.line || S.end.step > 0) this.hopOff(p);
+        break;
+      }
       case PS.Sit: if ((len > 0.3 || i.b & B.Jump) && p.t > 0.5) { p.st = PS.Walk; p.t = 0; } p.stam = 100; break;
       case PS.Dragged: if (p.t > 2) this.freeDragged(p); break;
       case PS.Pant: if (p.t > 2) { p.st = PS.Walk; p.t = 0; p.stam = Math.max(p.stam, 20); } break;
@@ -735,6 +760,8 @@ export class Sim implements World {
       } else if (a.id === 'right') {
         if (!(p.input.b & B.Interact) || !S.tipped || p.st !== PS.Walk || dist2d(p, this.cart) > 3.6) { p.act = null; continue; }
         lifting++;
+      } else if (a.id === 'fixwheel') {
+        if (!(p.input.b & B.Interact) || !S.wheel || p.st !== PS.Walk || dist2d(p, this.cart) > 3.4) { p.act = null; continue; }
       } else if (a.id === 'pullin') {
         if (!(p.input.b & B.Interact) || S.lift.ph !== 'hold' || p.st !== PS.Walk) { p.act = null; continue; }
         this.righting = Math.max(this.righting, a.t);
@@ -751,7 +778,7 @@ export class Sim implements World {
         this.rightFrom = { x: c.x, y: c.y, z: c.z, q: { ...c.q }, y1: f > -900 ? f + 0.05 : c.y, yaw: Math.atan2(-c.fwd.x, -c.fwd.z) };
         this.emit('heave', { x: c.x, y: c.y, z: c.z });
       }
-    } else if (!S.tipped && S.lift.ph !== 'hold') this.righting = 0;
+    } else if (!S.tipped && S.lift.ph !== 'hold') { if (!S.wheel || !this.on.some((p) => p.act?.id === 'fixwheel')) this.righting = 0; }
     else if (S.lift.ph === 'hold' && !this.on.some((p) => p.act?.id === 'pullin')) this.righting = 0;
   }
 
@@ -791,7 +818,7 @@ export class Sim implements World {
     for (const p of this.on) {
       if (p.st !== PS.Grip) continue;
       grips++;
-      const busy = p.act ? 0 : 1;
+      const busy = p.act || this.trouble.slipping(p.id) ? 0 : 1;
       const front = p.handle < 2;
       if (p.input.b & B.Brace) { hold += F * 1.5; brace = true; } else if (Math.abs(p.input.my) > 0.1 && busy) push += F * clamp(p.input.my, -1, 1) * (p.input.my < 0 ? 0.75 : 1);
       else hold += F;
@@ -835,8 +862,9 @@ export class Sim implements World {
       const b = c.body, v = b.linvel();
       b.setLinvel({ x: AVAL.dx * 11.5, y: Math.max(v.y, -6), z: AVAL.dz * 11.5 }, true);
     }
+    const gale = galeAt(S, this.time); if (gale > 0 && !S.wedge && grips > 0) push -= gale * (brace ? 300 : 900) * clamp01(1 - hold / 4000);
     c.drive(dt, {
-      push, full: F * teamSize(this), hold: hold + mercy, steer: clamp(steer, -1, 1), lock: S.wedge || (this.parked && grips === 0),
+      push, full: F * teamSize(this), hold: hold + mercy, steer: clamp(steer + (Math.abs(c.long) > 0.3 ? this.trouble.pull() : 0), -1, 1), pace: this.trouble.pace(), lock: S.wedge || (this.parked && grips === 0),
       drift, ice, rims: (S.up & (1 << Up.Rims)) !== 0, turn: 1,
     });
     void sp;
@@ -846,6 +874,7 @@ export class Sim implements World {
   private gripPlayers(dt: number) {
     const c = this.cart;
     for (const p of this.on) {
+      if (p.st === PS.Ride) { const q = c.at(SEAT.x, SEAT.y, SEAT.z), k = p.t < 0.3 ? 0.2 : 1; p.x = lerp(p.x, q.x, k); p.y = lerp(p.y, q.y, k); p.z = lerp(p.z, q.z, k); p.yaw = lerpAngle(p.yaw, c.yaw + Math.PI, p.t < 0.3 ? 0.2 : 1); p.vx = c.vx; p.vy = c.vy; p.vz = c.vz; p.ground = true; continue; }
       if (p.st !== PS.Grip) continue;
       const h = HANDLES[p.handle], q = c.at(h.x, 0, h.z);
       const f = this.phys.floor(q.x, q.y + 1.1, q.z, 3);
@@ -929,12 +958,12 @@ export class Sim implements World {
 
   impact(v: number) {
     const S = this.S, c = this.cart;
-    let n = Math.min(40, v * 8);
+    let n = Math.min(40, v * 8); const rider = this.on.find((p) => p.st === PS.Ride); if (rider) n *= 0.35;
     if (S.up & (1 << Up.Wool)) n *= 0.7;
     this.addNoise(n, c.x, c.y + 1.7, c.z);
     this.emit('impact', { x: c.x, y: c.y + 1.7, z: c.z, v });
     if (v > 3) {
-      this.damage(Math.min(25, (v - 3) * 4));
+      this.damage(Math.min(25, (v - 3) * 4) * (rider ? 0.7 : 1)); if (rider && v > 4.4) this.tumble(rider, c.vx * 0.5 + c.right.x * 3, 4, c.vz * 0.5 + c.right.z * 3, 1.6);
       if (S.wedge) { S.wedge = false; this.drop(Tool.Wedge, c.x + c.right.x * 1.3, c.y, c.z + c.right.z * 1.3); this.emit('wedgeloose', { x: c.x, y: c.y, z: c.z }); }
     }
     if (ROUTE[this.ri].zone === 0 && c.tags) {
@@ -1149,7 +1178,7 @@ export class Sim implements World {
         if (this.campT > 0.5) S.inCamp = k;
         S.campMask |= 1 << k;
         if (k > S.camp) S.camp = k;
-        if (this.campT > 0.5 && this.healed !== k) { this.healed = k; S.bell = Math.min(100, S.bell + 40); }
+        if (this.campT > 0.5 && this.healed !== k) { this.healed = k; S.bell = Math.min(100, S.bell + LEVELS[S.level].heal); }
         this.noise = 0;
         this.emit('camp', { i: k, v: first ? 1 : 0, x: this.props.camps[k].fx, y: this.props.camps[k].fy, z: this.props.camps[k].fz });
         if (first) this.teach('camp', 'Rest by the fire, or spend bronze scraps at the workbench.');
@@ -1234,5 +1263,6 @@ export class Sim implements World {
     }
   }
 }
+void GALE;
 const routeLedge = routeS(-38, 41.6, 380.2);
 void wrapAngle;
