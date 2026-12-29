@@ -7,6 +7,7 @@ import type { Terrain } from './terrain.ts';
 import { CAMPS, CANYON, CANYON_DEPTH, LAKE, LIFTS, STREAM, STREAM_DEPTH, TOWER, CAVE_WATER } from './layout.ts';
 import { ROUTE, ROUTE_LENGTH, SHAFT, beside, routeS, sampleAt } from './route.ts';
 
+import { dress, type Kind } from './dressing.ts';
 export interface Prop { x: number; y: number; z: number; yaw: number; s: number; v: number; pitch?: number; roll?: number; sy?: number }
 export interface Collider {
   shape: 'box' | 'cyl' | 'ball';
@@ -70,13 +71,14 @@ export interface Props {
   wolfDens: { x: number; y: number; z: number }[];
   camps: { s: number; fx: number; fy: number; fz: number; bx: number; by: number; bz: number; byaw: number }[];
   log: Prop;
+  dress: Record<Kind, Prop[]>;
 }
 
 export function buildProps(t: Terrain): Props {
   const P: Props = {
     oaks: [], apples: [], pines: [], snowPines: [], rocks: [], cliffs: [], snowRocks: [], caveRocks: [], ferns: [], bushes: [],
     mushrooms: [], cairns: [], walls: [], pillars: [], roots: [], flags: [], benches: [], stumps: [], blocks: [], chimes: [], relics: [],
-    colliders: [], waystones: [], anchors: [], scraps: [], shelters: [], wolfDens: [], camps: [], log: null,
+    colliders: [], waystones: [], anchors: [], scraps: [], shelters: [], wolfDens: [], camps: [], log: null, dress: null,
   };
   const R = rng(20417);
   const C = P.colliders;
@@ -439,6 +441,7 @@ export function buildProps(t: Terrain): Props {
     list.push({ x: px - nn.x * s * 0.45, y: y - s * 0.25, z: pz - nn.z * s * 0.45, yaw: Math.atan2(nn.x, nn.z) + (r2 - 0.5) * 0.8, s, v: (r2 * 4) | 0, sy: 1.1 + r1 * 0.5 });
     if (edge < 9 && !cave) ball(px - nn.x * s * 0.5, y - s * 0.1, pz - nn.z * s * 0.5, s * 0.82);
   }
+  P.dress = dress(t, P);
   void ROUTE_LENGTH; void noise2; void smoothstep; void dist2d;
   return P;
 }

@@ -5,6 +5,7 @@ import type { Terrain } from '../world/terrain.ts';
 import { uni } from './env.ts';
 import { caveRoof, roofTexture, farLand, Grass, Ground, heightTextures, Water } from './ground.ts';
 import { Pipeline, QUALITY } from './pipeline.ts';
+import { buildDressing, Flutter } from './dressing.ts';
 import { makeSky } from './sky.ts';
 import { buildFlora, apples } from './flora.ts';
 import { buildRocks } from './rocks.ts';
@@ -17,7 +18,7 @@ export class Stage {
   camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 9000);
   gl: THREE.WebGLRenderer;
   pipe: Pipeline;
-  ground: Ground; grass: Grass; built: Built;
+  ground: Ground; grass: Grass; built: Built; private flutter: Flutter;
   constructor(canvas: HTMLCanvasElement, public t: Terrain, public props: Props) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -31,7 +32,7 @@ export class Stage {
     this.scene.add(makeSky(), farLand(t));
     this.ground = new Ground(t); this.scene.add(this.ground.group);
     this.scene.add(caveRoof(t), new Water(t).group);
-    buildFlora(this.scene, props); buildRocks(this.scene, props); this.scene.add(apples(props));
+    buildFlora(this.scene, props); buildRocks(this.scene, props); this.scene.add(apples(props)); buildDressing(this.scene, props); this.flutter = new Flutter(this.scene, t);
     this.built = buildStructures(this.scene, props, t);
     this.grass = new Grass(); this.scene.add(this.grass.group);
   }
@@ -49,7 +50,7 @@ export class Stage {
     }
   }
   render(focus: THREE.Vector3) {
-    this.lights(uni.uTime.value);
+    this.lights(uni.uTime.value); this.flutter.update(uni.uTime.value, this.camera.position);
     this.camera.updateMatrixWorld();
     uni.uCam.value.copy(this.camera.position);
     this.ground.update(this.camera.position);
