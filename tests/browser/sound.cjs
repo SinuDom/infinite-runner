@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: 320, height: 180 } }); const errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack).slice(0, 300))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
-  await p.goto((process.env.URL ?? 'http://localhost:4173/') + '?debug'); await p.waitForFunction(() => window.game, null, { timeout: 60000 });
+  await p.goto((process.env.URL ?? `http://localhost:${process.env.PORT ?? 4173}/`) + '?debug'); await p.waitForFunction(() => window.game, null, { timeout: 60000 });
   const r = await p.evaluate(async () => {
     game.stage.render = () => {}; const S = game.sound; S.volumes(1, 1); S.start(); game.practice('Anna', 0, null); while (!S.ready) await new Promise((r) => setTimeout(r, 100));
     const c = S.ctx, wait = (ms) => new Promise((r) => setTimeout(r, ms)), an = c.createAnalyser(); an.fftSize = 32768; S.master.connect(an); const buf = new Float32Array(an.fftSize), f = new Float32Array(an.frequencyBinCount);

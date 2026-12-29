@@ -5,7 +5,7 @@ import { extname, join, normalize } from 'node:path';
 import { handleRoom } from '../netlify/lib/room-core.ts';
 import { memoryStore } from './memory-store.ts';
 
-const port = Number(process.argv[2] ?? 4173), root = join(import.meta.dirname, '..', 'dist'), store = memoryStore();
+const port = Number(process.argv[2] ?? process.env.PORT ?? 4173), root = join(import.meta.dirname, '..', 'dist'), store = memoryStore();
 if (!existsSync(join(root, 'index.html'))) { console.error('Run "npm run build" first.'); process.exit(1); }
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.bin': 'application/octet-stream', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm' };
 const csp = /Content-Security-Policy = "(.*)"/.exec(readFileSync(join(root, '..', 'netlify.toml'), 'utf8'))[1];

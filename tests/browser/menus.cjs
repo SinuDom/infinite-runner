@@ -1,5 +1,5 @@
 /** Saving, "Again", wrong codes, old versions, remapped keys and a gamepad, in the built game: node tests/browser/menus.cjs */
-const { chromium } = require('playwright'); const U = (process.env.URL ?? 'http://localhost:4173/') + '?debug'; let bad = 0; const ok = (c, s) => { console.log((c ? 'ok    ' : 'FAIL  ') + s); if (!c) bad++; };
+const { chromium } = require('playwright'); const U = (process.env.URL ?? `http://localhost:${process.env.PORT ?? 4173}/`) + '?debug'; let bad = 0; const ok = (c, s) => { console.log((c ? 'ok    ' : 'FAIL  ') + s); if (!c) bad++; };
 const click = (p, a) => p.evaluate((a) => document.querySelector(`[data-a=${a}]`).click(), a), quiet = (p) => p.evaluate(() => { game.stage.render = () => {}; });
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebRtcHideLocalIpsWithMdns', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] }), errs = [];

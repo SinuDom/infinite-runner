@@ -5,7 +5,7 @@
  */
 const { chromium } = require('playwright');
 const N = +(process.argv[2] ?? 2), lag = process.argv[3] ?? '0', loss = process.argv[4] ?? '0', OUT = process.argv[5];
-const URL0 = (process.env.URL ?? 'http://localhost:4173/') + `?debug&lag=${lag}&loss=${loss}`; let bad = 0;
+const URL0 = (process.env.URL ?? `http://localhost:${process.env.PORT ?? 4173}/`) + `?debug&lag=${lag}&loss=${loss}`; let bad = 0;
 const ok = (c, s) => { console.log((c ? 'ok    ' : 'FAIL  ') + s); if (!c) bad++; };
 const open = async (b, extra = '') => { const c = await b.newContext({ viewport: { width: 480, height: 270 }, permissions: ['clipboard-read', 'clipboard-write'] }), p = await c.newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(String(e.stack).slice(0, 300))); p.on('console', (m) => { if (m.type() === 'error') p.errs.push(m.text().slice(0, 300)); }); await p.addInitScript(() => { try { localStorage.setItem('carry-the-bell.settings', JSON.stringify({ quality: 0 })); } catch {} }); await p.goto(URL0 + extra); await p.waitForFunction(() => window.game, null, { timeout: 60000 }); await p.evaluate(() => { game.stage.render = () => {}; }); return p; };
 (async () => {

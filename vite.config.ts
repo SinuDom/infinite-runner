@@ -13,5 +13,6 @@ export default defineConfig({
   define: { __BUILD__: JSON.stringify(build()) },
   plugins: [rooms()],
   build: { target: 'es2022', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0, rollupOptions: { output: { manualChunks: (id: string) => (id.includes('rapier') ? 'physics' : id.includes('/three/') ? 'three' : undefined) } } },
+  cacheDir: process.env.VITE_CACHE,
   server: { host: '127.0.0.1' },
 });

@@ -1,5 +1,5 @@
 # sheet.sh name view...  renders the views side by side and joins exactly those files into one picture
-S=/tmp/claude-0/s/557390522381/scratchpad/shots; n=$1; shift; i=0
+S=${SHOTS:-shots}; mkdir -p "$S"; n=$1; shift; i=0
 for v in "$@"; do node dev/shot.cjs "$S/${n}_$i.png" "$v" & i=$((i+1)); done; wait
 python3 - "$S" "$n" $# <<'P'
 import sys

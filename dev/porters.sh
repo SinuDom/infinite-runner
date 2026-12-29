@@ -1,5 +1,5 @@
 # porters.sh name spec : front, back and side view of a line of porters
-S=/tmp/claude-0/s/557390522381/scratchpad/shots
+S=${SHOTS:-shots}; mkdir -p "$S"
 W=$(node -e 'console.log(-0.6*(process.argv[1].split("/").length-1))' "$2")
 export SIZE=1600x640
 node dev/shot.cjs $S/$1_0.png "0,-1.45,${3:-4.6},0,-0.03,${4:-},3,${5:-34},$2|$W|0|1.2|3.14159" &

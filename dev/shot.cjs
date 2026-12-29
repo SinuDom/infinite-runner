@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
   const seen = new Set();
   p.on('console', (m) => { const t = m.text(); if (m.type() === 'error' || m.type() === 'warning') { const k = t.slice(0, 80); if (!seen.has(k) && !/GPU stall/.test(t)) { seen.add(k); console.log(m.type(), t.slice(0, 1800)); } } });
   p.on('pageerror', (e) => console.log('pageerror', e.message));
-  await p.goto('http://127.0.0.1:5173/dev/view.html');
+  await p.goto(`http://127.0.0.1:${process.env.DEV ?? 5173}/dev/view.html`);
   await p.waitForFunction(() => window.ok || window.err, null, { timeout: 90000 });
   const err = await p.evaluate(() => window.err); if (err) console.log(err);
   let i = 0;
