@@ -8,6 +8,7 @@ import { CAMPS, CANYON, CANYON_DEPTH, LAKE, LIFTS, STREAM, STREAM_DEPTH, TOWER, 
 import { ROUTE, ROUTE_LENGTH, SHAFT, beside, routeS, sampleAt } from './route.ts';
 
 import { dress, type Kind } from './dressing.ts';
+import { EAR, EYES, HAND, PLACES, spot } from './places.ts';
 export interface Prop { x: number; y: number; z: number; yaw: number; s: number; v: number; pitch?: number; roll?: number; sy?: number }
 export interface Collider {
   shape: 'box' | 'cyl' | 'ball';
@@ -72,6 +73,25 @@ export interface Props {
   camps: { s: number; fx: number; fy: number; fz: number; bx: number; by: number; bz: number; byaw: number }[];
   log: Prop;
   dress: Record<Kind, Prop[]>;
+}
+
+/** Room for the giant's hand and eyes, and for the old boards. Runs last, so everything else keeps its place. */
+function clearPlaces(P: Props) {
+  const h = spot(HAND.s, 0), eyes = [-1, 1].map((k) => spot(EYES.s, k * EYES.lat)), gone = new Set<string>(), key = (q: { x: number; z: number }) => q.x.toFixed(2) + ',' + q.z.toFixed(2);
+  const inWay = (q: { x: number; z: number }) => {
+    const dx = q.x - h.x, dz = q.z - h.z, u = dx * h.tx + dz * h.tz, v = -dx * h.tz + dz * h.tx; if (u > -2.5 && u < 17 && v > -6 && v < 17) return true;
+    if (eyes.some((e) => Math.hypot(q.x - e.x, q.z - e.z) < 13)) return true;
+    for (const p of PLACES) { const m = spot((p.s0 + p.s1) / 2, 0); if (Math.hypot(q.x - m.x, q.z - m.z) > 26) continue; for (let s = p.s0 - 1; s <= p.s1 + 1; s += 1.5) { const c = spot(s, 0); if (Math.hypot(q.x - c.x, q.z - c.z) < 3.7) return true; } }
+    return false;
+  };
+  const sweep = (l: Prop[]) => l.filter((q) => { if (!inWay(q)) return true; gone.add(key(q)); return false; });
+  for (const k of ['oaks', 'pines', 'snowPines', 'rocks', 'snowRocks', 'caveRocks', 'ferns', 'bushes', 'mushrooms', 'cairns', 'stumps', 'roots'] as const) P[k] = sweep(P[k]);
+  // Nothing covers the ear.
+  const er = spot(EAR.s, 0), front = (q: { x: number; z: number; s?: number }) => { const dx = q.x - er.x, dz = q.z - er.z, u = dx * er.tx + dz * er.tz, v = -dx * er.tz + dz * er.tx; return u > -7 && u < 5.5 && v > -13 && v < 9.5; }; for (const k of ['cliffs', 'caveRocks', 'rocks', 'bushes'] as const) P[k] = P[k].filter((q) => !front(q));
+  for (const k of Object.keys(P.dress) as Kind[]) P.dress[k] = sweep(P.dress[k]);
+  P.colliders = P.colliders.filter((c) => c.tag || c.shape === 'box' || !gone.has(key(c)));
+  // The ear lobe and the bump in front of it can be bumped into.
+  for (const [v, y, r] of [[-7.6, 0.6, 1.9], [6.9, 1.6, 1.7]]) { const q = spot(EAR.s, v); P.colliders.push({ shape: 'ball', x: q.x, y: q.y + y, z: q.z, r } as Collider); }
 }
 
 export function buildProps(t: Terrain): Props {
@@ -442,6 +462,7 @@ export function buildProps(t: Terrain): Props {
     if (edge < 9 && !cave) ball(px - nn.x * s * 0.5, y - s * 0.1, pz - nn.z * s * 0.5, s * 0.82);
   }
   P.dress = dress(t, P);
+  clearPlaces(P);
   void ROUTE_LENGTH; void noise2; void smoothstep; void dist2d;
   return P;
 }

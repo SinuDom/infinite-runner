@@ -25,6 +25,7 @@ export function packFrame(f: Frame, info: PlayerInfo[], seq: number, ack: number
   const c = f.cart; f32(c.x); f32(c.y); f32(c.z); i16(c.qx * 32000); i16(c.qy * 32000); i16(c.qz * 32000); i16(c.qw * 32000); i16(c.vx * 500); i16(c.vy * 500); i16(c.vz * 500); i16(c.speed * 500); i8(c.steer * 100); u8(c.strain * 200);
   const on = f.players.filter((p) => info[p.id].on); u8(on.length);
   for (const p of on) { u8(p.id | (p.ground ? 16 : 0) | (p.st << 4) & 0); u8(p.st); i8(p.handle); f32(p.x); f32(p.y); f32(p.z); ang(p.yaw); i16(p.vx * 500); i16(p.vy * 500); i16(p.vz * 500); u16(p.t * 100); u8(p.stam * 2); i8(p.mx * 100); i8(p.my * 100); u8(p.b); }
+  const r = f.rig; f32(r.s); i16(r.lat * 5000); i16(r.yaw * 10000); i16(r.a * 10000); i16(r.b * 10000); u8(r.h * 200); i16(r.v * 1000); f32(r.cs);
   u8(f.wolves.length); for (const w of f.wolves) { i16((w.x - c.x) * 100); i16((w.y - c.y) * 100); i16((w.z - c.z) * 100); ang(w.yaw); u8(w.st); i16(w.t * 100); i8(w.target); u8(w.scares); u8(w.sp * 20); }
   return buf.slice(0, o);
 }
@@ -36,8 +37,9 @@ export function unpackFrame(b: ArrayBuffer): Update | null {
     const seq = U16(), ack = U16(), time = F(), clock = F(), noise = U8() / 2.5, righting = U8() / 200;
     const cart = { x: F(), y: F(), z: F(), qx: I16() / 32000, qy: I16() / 32000, qz: I16() / 32000, qw: I16() / 32000, vx: I16() / 500, vy: I16() / 500, vz: I16() / 500, speed: I16() / 500, steer: I8() / 100, strain: U8() / 200 };
     const players: PlayerDyn[] = [], n = U8(); for (let k = 0; k < n; k++) { const a = U8(), st = U8(), handle = I8(); players[a & 15] = { id: a & 15, ground: (a & 16) !== 0, st, handle, x: F(), y: F(), z: F(), yaw: I16() / 10000, vx: I16() / 500, vy: I16() / 500, vz: I16() / 500, t: U16() / 100, stam: U8() / 2, mx: I8() / 100, my: I8() / 100, b: U8() }; }
+    const rig = { s: F(), lat: I16() / 5000, yaw: I16() / 10000, a: I16() / 10000, b: I16() / 10000, h: U8() / 200, v: I16() / 1000, cs: F() };
     const wolves: Wolf[] = [], m = U8(); for (let k = 0; k < m; k++) wolves.push({ x: cart.x + I16() / 100, y: cart.y + I16() / 100, z: cart.z + I16() / 100, yaw: I16() / 10000, st: U8(), t: I16() / 100, target: I8(), scares: U8(), sp: U8() / 20 });
-    return { seq, ack, clock, frame: { time, noise, righting, cart, players, wolves } };
+    return { seq, ack, clock, frame: { time, noise, righting, cart, players, rig, wolves } };
   } catch { return null; }
 }
 export function packInput(seq: number, i: Input, p: { x: number; y: number; z: number } | null): ArrayBuffer { o = 0; u8(2); u16(seq & 65535); i8(i.mx * 100); i8(i.my * 100); ang(i.yaw); u8(i.b); u8(p ? 1 : 0); if (p) { f32(p.x); f32(p.y); f32(p.z); } return buf.slice(0, o); }

@@ -35,6 +35,8 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .ping i { display: block; width: 1.5em; height: 1.5em; margin: -2.2em 0 0 -.75em; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 0 0 .16em var(--ink), 0 0 .3em .16em var(--edge); animation: drop .3s; }
 @keyframes drop { from { margin-top: -5em; opacity: 0; } }
 #beat { position: absolute; left: 50%; bottom: 1.5%; width: 7.6em; height: 7.6em; margin-left: -3.8em; transition: opacity .15s, visibility .15s; }
+#tilt { position: absolute; left: 50%; bottom: 1.5%; width: 7.2em; height: 7.2em; margin-left: -3.6em; transition: opacity .15s, visibility .15s; }
+#mood { position: absolute; left: 15em; top: 4.1em; width: 4.4em; height: 3.46em; }
 #storm { position: absolute; left: 2.6em; top: 7.8em; display: flex; align-items: center; gap: .5em; font-size: 1.05em; }
 #storm svg { width: 2.2em; height: 1.8em; filter: drop-shadow(0 0 .12em var(--edge)); }
 #storm.hot { color: #ffc9a0; animation: throb .8s infinite; }

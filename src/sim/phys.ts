@@ -48,6 +48,13 @@ export class Phys {
     if (open && this.gate.length) { this.gate.forEach((c) => this.world.removeCollider(c, false)); this.gate = []; }
   }
 
+  private extra = new Map<string, RAPIER.Collider>();
+  /** A wall that comes and goes. cartOnly: porters walk through. */
+  wall(id: string, b: { x: number; y: number; z: number; yaw: number; hx: number; hy: number; hz: number } | null, cartOnly = false) {
+    const old = this.extra.get(id); if (old) { this.world.removeCollider(old, false); this.extra.delete(id); this.tags.delete(old.handle); } if (!b) return;
+    const c = this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation(quatYPR(b.yaw)).setFriction(0.4).setCollisionGroups(cartOnly ? groups(8, G_CART) : groups(G_STATIC, G_CART | G_PLAYER))); this.extra.set(id, c); this.tags.set(c.handle, 'soft');
+  }
+
   cast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, mask = G_STATIC, not?: RAPIER.Collider): Hit | null {
     const r = this.ray;
     r.origin.x = ox; r.origin.y = oy; r.origin.z = oz; r.dir.x = dx; r.dir.y = dy; r.dir.z = dz;

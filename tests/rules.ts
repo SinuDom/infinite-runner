@@ -1,4 +1,7 @@
 /** The promises of the design, checked on the real simulation: tsx tests/rules.ts */
+import { boardLat, PLACES } from '../src/world/places.ts';
+import { CORNERS, rigPoint } from '../src/sim/carry.ts';
+import { PS } from '../src/sim/types.ts';
 import { newSim } from './world.ts';
 import { ROUTE, sampleAt } from '../src/world/route.ts';
 import { memoryStore } from '../scripts/memory-store.ts';
@@ -31,8 +34,8 @@ const parts: Record<string, () => Promise<void>> = {
     const at = [90, 270, 520, 760, 930, 1200], name = ['Meadow', 'Pines', 'Cliffs', 'Cave', 'Snowfield', 'Steps'];
     await Promise.all(at.map(async (s, z) => {
       const sim = await make(2, s); sim.S.wedge = true; const mine: any[] = []; const go = (secs: number) => { for (let i = 0; i < secs * 60; i++) { sim.step(); mine.push(...sim.events.splice(0)); } };
-      sim.react = -99; sim.addNoise(60); go(0.5); const warn = mine.some((e) => e.k === 'warn' && e.i === z); sim.addNoise(60); go(0.3); const kinds = () => mine.map((e) => e.k); const started = z === 1 ? sim.wolves.length === 3 : z === 2 || z === 3 ? sim.boulders.length === 6 || kinds().includes('rocks') : z === 4 ? !!sim.S.aval : kinds().includes('react');
-      ok(warn && started, `${name[z]}: warning at 50 and reaction at 100`); ok(sim.noise <= 31, `${name[z]}: noise back at ${sim.noise.toFixed(0)}`); sim.addNoise(100); go(1); const rep = z === 1 ? sim.wolves.length <= 3 : true; ok(rep, `${name[z]}: no second reaction at once`); go(40);
+      sim.react = -99; sim.addNoise(z === 3 ? 42 : 60); go(0.5); const warn = mine.some((e) => e.k === 'warn' && e.i === z); sim.addNoise(60); go(0.3); const kinds = () => mine.map((e) => e.k); const started = z === 1 ? sim.wolves.length === 3 : z === 3 ? kinds().includes('twitch') : z === 2 ? sim.boulders.length === 6 || kinds().includes('rocks') : z === 4 ? !!sim.S.aval : kinds().includes('react');
+      ok(warn && started, `${name[z]}: ${z === 3 ? 'the ear twitches long before 100' : 'warning at 50 and reaction at 100'}`); ok(sim.noise <= 33, `${name[z]}: noise back at ${sim.noise.toFixed(0)}`); sim.addNoise(100); go(1); const rep = z === 1 ? sim.wolves.length <= 3 : true; ok(rep, `${name[z]}: no second reaction at once`); go(40);
       ok(sim.on.every((p: any) => Number.isFinite(p.x) && p.st !== 11) && Number.isFinite(sim.cart.x) && (z !== 1 || sim.wolves.length === 0), `${name[z]}: everybody is back on their feet, bell ${sim.S.bell.toFixed(0)}`);
     }));
   },
@@ -53,6 +56,33 @@ const parts: Record<string, () => Promise<void>> = {
       let back = false; run(sim, 11, () => { if (sim.S.returning > 0) back = true; }); for (let k = 0; k < 6 && Math.hypot(sim.cart.vx, sim.cart.vz) > 0.6; k++) run(sim, 4, () => { if (sim.S.returning > 0) back = true; }); n++; if (back) returned++; const c = sim.cart, still = Math.hypot(c.vx, c.vz) < 1.5, near = Math.min(...ROUTE.filter((_, i) => !(i % 6)).map((r) => Math.hypot(r.x - c.x, (r.y - c.y) * 1.5, r.z - c.z))); if (!Number.isFinite(c.x) || !still || near > 45) { worst += ` s${s}${side > 0 ? 'R' : 'L'} ${near.toFixed(0)} m v${Math.hypot(c.vx, c.vz).toFixed(1)}`; }
     } ok(!worst, `${n} throws off the path, ${returned} returned by themselves, the rest lies within reach${worst}`);
     sim.command(0, { t: 'return' }); run(sim, 3); const w = sim.props.waystones[sim.S.ws]; ok(Math.hypot(sim.cart.x - w.cx, sim.cart.z - w.cz) < 1, '"Return to waystone" works from anywhere');
+  },
+  /** The mountain is a giant: hand, ear, eyes, mood. */
+  async giant() {
+    const has = (k: string) => seen.some((e) => e.k === k), up = (q: any) => q.S.giant.up.filter((u: number) => u > q.time).length;
+    { const q = await make(2, 388); grip(q); run(q, 14, () => push(q, [0, 1])); ok(q.cartS < 398 && q.cartS > 392, `hand: it stops the cart at ${q.cartS.toFixed(1)}`); q.giant.tickle(0, 0); run(q, 0.1); ok(up(q) === 1 && has('tickle'), 'hand: a tickled finger goes up'); run(q, 40); ok(up(q) === 0 && has('fingerdown') && !q.S.giant.open, 'hand: and comes down again'); for (const i of [0, 1, 2, 3]) q.giant.tickle(i & 1, i); ok(q.S.giant.open > 0 && has('handopen') === false, 'hand: all four at once open it'); run(q, 10, () => push(q, [0, 1])); ok(q.cartS > 400, `hand: the cart goes through to ${q.cartS.toFixed(1)}`); run(q, 14, () => push(q, [0, 1])); ok(q.S.giant.done && !q.S.giant.open, 'hand: it stays away afterwards'); }
+    { const q = await make(1, 388); q.S.level = 1; q.S.storm = -999; q.trouble.next = 9999; for (const i of [0, 1]) q.giant.tickle(0, i); run(q, 0.2); q.noise = 80; run(q, 0.2); ok(up(q) === 0 && has('handslam'), 'hand: noise brings every finger down'); }
+    { const q = await make(1, 388); run(q, 80); ok(q.S.giant.open > 0 || q.S.giant.done, 'hand: nobody is stuck here for ever'); }
+    { const q = await make(2, 720), a = await make(2, 90); for (const k of [q, a]) { k.noise = 0; k.addNoise(20); } ok(q.noise > a.noise * 1.2, `ear: 20 counts as ${q.noise.toFixed(0)} in the cave and ${a.noise.toFixed(0)} outside`); }
+    const eyes = async () => { const q = await make(2, 1215); q.S.level = 1; q.S.carry.done = 7; q.S.storm = -999; q.trouble.next = 9999; q.S.giant.eye = 0; q.giant.wait = 0; seen.length = 0; return q; };
+    { const q = await eyes(); grip(q); run(q, 7, () => push(q, [], 0)); const l = seen.some((e) => e.k === 'eye'); q.on.forEach((p: any) => { p.input.b = 4; }); ok(l, 'eyes: they announce themselves'); }
+    { const q = await eyes(); q.S.wedge = true; run(q, 8); ok(has('unseen') && !has('glare'), 'eyes: a still team is not seen'); }
+    { const q = await eyes(); q.S.wedge = true; run(q, 4.5, () => q.on.forEach((p: any) => { p.input = { mx: 0, my: -1, yaw: 0, b: 0 }; })); ok(has('glare') && q.S.giant.mood > 5, `eyes: whoever walks is seen, mood ${q.S.giant.mood}`); }
+    { const q = await make(2, 90); q.S.level = 1; for (let i = 0; i < 10; i++) q.giant.stir(10); run(q, 0.2); ok(has('quake') && q.S.giant.mood <= 70, `mood: at 100 it wakes up for a moment, then ${q.S.giant.mood}`); }
+  },
+  /** The bell on poles. */
+  async carry() {
+    const has = (k: string) => seen.some((e) => e.k === k), hold = (q: any, secs: number, b = 32) => run(q, secs, () => q.on.forEach((p: any) => { p.input = { mx: 0, my: 0, yaw: q.cart.yaw, b }; })), F = 1 << 3; void F;
+    const start = async (n: number, i: number, level = 1) => { const q = await make(n, PLACES[i].s0 - 3); q.S.level = level; q.S.carry.done = (1 << i) - 1; q.S.storm = -999; q.trouble.next = 9999; q.S.giant.done = true; run(q, 0.3); q.carry.work = 2; for (const p of q.on) p.act = { id: 'unload', t: 0 }; q.carry.step(1 / 60); run(q, 1.6); return q; };
+    const corners = (q: any, n = 4) => q.on.slice(0, n).forEach((p: any, i: number) => { const c = CORNERS[i], g = rigPoint(q.rig, c.x * 1.6, c.z); q.setMob(p, g.x, q.phys.floor(g.x, g.y + 1, g.z, 4) + 0.02, g.z); p.st = 0; q.command(p.id, { t: 'grip' }); });
+    const walk = (q: any, my: number, b = 0) => { const p = PLACES[q.S.carry.i]; q.on.forEach((m: any) => { const e = p ? q.rig.lat - boardLat(p, q.rig.s + 0.7) : 0; m.input = { mx: Math.max(-1, Math.min(1, -e * 3)), my, yaw: 0, b }; m.stam = 100; }); };
+    { const q = await make(2, PLACES[0].s0 - 6); q.S.storm = -999; grip(q); run(q, 16, () => push(q, [0, 1])); ok(q.cartS < PLACES[0].a, `boards: the cart cannot pass, it stops at ${q.cartS.toFixed(1)}`); }
+    { const q = await start(4, 0); ok(q.S.carry.step === 1 && q.rig.s < PLACES[0].a + 1, 'carry: the bell hangs on the poles'); corners(q); run(q, 0.6, () => walk(q, 0)); ok(q.on.every((p: any) => p.st === PS.Carry), 'carry: four porters take four corners'); run(q, 40, () => walk(q, 1, PLACES[0].duck.some((d) => Math.abs(d - q.rig.s) < 3) || Math.hypot(q.rig.a, q.rig.b) > 0.3 ? 4 : 0)); ok(q.rig.s >= PLACES[0].s1 - 0.6 && !has('belldrop'), `carry: in step and steady the bell arrives, at ${q.rig.s.toFixed(1)}`); for (const p of q.on) p.act = { id: 'load', t: 0 }; q.carry.work = 2; q.carry.step(1 / 60); run(q, 2); ok(q.S.carry.step === 0 && q.S.carry.done === 1 && !q.cart.frozen && has('loaded') && Math.abs(q.cartS - (PLACES[0].s1 - 4.7)) < 1, `carry: the bell is on the cart again at ${q.cartS.toFixed(1)}`); }
+    { const q = await start(4, 0, 2), b0 = q.S.bell; corners(q); run(q, 45, () => { walk(q, 1); if (has('belldrop')) q.on.forEach((m: any) => { m.input.my = 0; }); }); ok(has('belldrop') && q.S.bell < b0 && q.S.carry.step === 1, `carry: marching without steadying drops it, ${(b0 - q.S.bell).toFixed(0)} lost`); }
+    { const q = await start(4, 0); corners(q); run(q, 0.8, () => walk(q, 0)); q.command(1, { t: 'grip' }); run(q, 0.2, () => walk(q, 0)); ok(has('tilt') && q.players[1].st !== PS.Carry && Math.hypot(q.rig.a, q.rig.b) > 0.02, 'carry: whoever lets go makes it swing'); }
+    { const q = await start(1, 1); corners(q); run(q, 40, () => walk(q, 1, PLACES[1].duck.some((d) => Math.abs(d - q.rig.s) < 3) || Math.hypot(q.rig.a, q.rig.b) > 0.3 ? 4 : 0)); ok(q.rig.s >= PLACES[1].s1 - 0.6, 'carry: one porter and a mule manage it too'); }
+    { const q = await start(2, 0); corners(q); run(q, 14, () => walk(q, 1, Math.hypot(q.rig.a, q.rig.b) > 0.3 && !PLACES[0].duck.some((d) => Math.abs(d - (q.rig.s + 1.75)) < 1) ? 4 : 0)); ok(has('bonk'), 'trunk: whoever does not duck gets a bump'); }
+    void hold;
   },
   async trouble() {
     // Every kind of trouble starts, does what it threatens, and ends again.

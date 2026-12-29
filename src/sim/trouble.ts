@@ -5,14 +5,15 @@
 import { clamp, clamp01, dist2d, hypot, lerp, rng } from '../core/math.ts';
 import { CAMPS, LIFTS } from '../world/layout.ts';
 import { nearestRoute, ROUTE, ROUTE_LENGTH, sampleAt } from '../world/route.ts';
+import { HAND } from '../world/places.ts';
 import type { Sim } from './sim.ts';
 import { PS, Tool, type Roll, type Shared, type Thief } from './types.ts';
 
 /** Stroll, Climb, Legend. */
 export const LEVELS = [
-  { name: 'Stroll', text: 'No storm. The bell can always be reforged.', storm: 0, forge: -1, steep: 1, every: [80, 120], hurt: 1, heal: 40 },
-  { name: 'Climb', text: 'A storm follows you. The bell can be reforged once.', storm: 0.70, forge: 1, steep: 0.66, every: [28, 46], hurt: 1.25, heal: 32 },
-  { name: 'Legend', text: 'A fast storm, constant trouble, one bell.', storm: 0.9, forge: 0, steep: 0.55, every: [20, 34], hurt: 1.6, heal: 22 },
+  { name: 'Stroll', text: 'No storm, and the giant sleeps deeply. The bell can always be reforged.', storm: 0, forge: -1, steep: 1, every: [70, 105], hurt: 1, heal: 40, rest: 1, frost: 1, tire: 6, pack: 0, brake: 20, ice: 6, slack: 0.3, rush: 0 },
+  { name: 'Climb', text: 'Hard. A storm hunts you, the giant wakes from noise, and the bell can be reforged once.', storm: 0.72, forge: 1, steep: 0.62, every: [19, 32], hurt: 1.4, heal: 26, rest: 0.85, frost: 0.55, tire: 7, pack: 1, brake: 15, ice: 4.6, slack: 0.25, rush: 0.03 },
+  { name: 'Legend', text: 'For teams who know every stone. Troubles come together, one bell, no mercy.', storm: 0.88, forge: 0, steep: 0.52, every: [13, 23], hurt: 1.75, heal: 18, rest: 0.75, frost: 0.4, tire: 7.6, pack: 2, brake: 12, ice: 3.8, slack: 0.2, rush: 0.045 },
 ];
 /** Heaving: seconds between beats, and how far off the beat still counts. */
 export const BEAT = 1.1, SLACK = 0.3;
@@ -51,7 +52,7 @@ export class Trouble {
     this.cd[id] = 0.42; if (p.stam < 4) return; p.stam = Math.max(0.1, p.stam - 4); p.rest = 0; w.emit('hup', { p: id, x: p.x, y: p.y + 1.2, z: p.z });
     const b = S.beat;
     if (this.round > 0) { this.ids |= 1 << id; return; }
-    if (b.t > 0 && t < b.t - SLACK) { if (b.combo > 1) w.emit('early', { p: id, v: b.combo }); S.beat = { t: 0, combo: 0 }; this.round = t + 0.5; } else this.round = b.t > 0 ? Math.max(t + 0.12, b.t + SLACK) : t + 0.5;
+    if (b.t > 0 && t < b.t - this.L.slack) { if (b.combo > 1) w.emit('early', { p: id, v: b.combo }); S.beat = { t: 0, combo: 0 }; this.round = t + 0.5; } else this.round = b.t > 0 ? Math.max(t + 0.12, b.t + this.L.slack) : t + 0.5;
     this.ids = 1 << id;
   }
   private stepHeave(dt: number) {
@@ -60,7 +61,7 @@ export class Trouble {
     if (this.round > 0) {
       const n = g.filter((p) => this.ids & (1 << p.id)); if (n.length < g.length && t < this.round) return; this.round = 0; if (!g.length) return;
       if (n.length === g.length) {
-        const combo = Math.min(5, S.beat.combo + 1), back = c.slope < -4; S.beat = { t: t + BEAT, combo }; this.boost = BEAT + SLACK + 0.1;
+        const combo = Math.min(5, S.beat.combo + 1), back = c.slope < -4; S.beat = { t: t + BEAT - combo * this.L.rush, combo }; this.boost = BEAT + SLACK + 0.1;
         if (!S.wedge && c.wheels > 1 && !S.runaway && !back) { const v = c.body.linvel(), k = 0.3 + 0.07 * combo; if (c.long < 2.9) c.body.setLinvel({ x: v.x + c.fwd.x * k, y: v.y + c.fwd.y * k, z: v.z + c.fwd.z * k }, true); w.parked = false; }
         for (const p of g) w.S.stats[p.id].heaves++; w.emit('surge', { v: combo, i: g.length, x: c.x, y: c.y + 1, z: c.z });
         if (g.length > 1) w.teach('surge', 'Together! Keep the beat, the cart gets faster.');
@@ -79,9 +80,11 @@ export class Trouble {
 
   // ---------------------------------------------------------------- the storm
   inside() { const S = this.sim.S; return S.storm > -900 && this.sim.cartS < S.storm; }
+  /** Working at the stone hand. */
+  private atHand() { const S = this.sim.S, d = HAND.s - this.sim.cartS; return !S.giant.done && d > -10 && d < 14; }
   private stepStorm(dt: number) {
     const w = this.sim, S = w.S, L = this.L; if (!L.storm || !S.gate || S.end.step > 0) { if (!L.storm) S.storm = -999; return; }
-    const gap = w.cartS - S.storm; let v = L.storm * (gap > 75 ? 2.3 : gap > 40 ? 1 : gap > 0 ? 0.72 : 0.4); if (S.lift.line) v *= 0.4;
+    const gap = w.cartS - S.storm; let v = L.storm * (gap > 75 ? 2.3 : gap > 40 ? 1 : gap > 0 ? 0.72 : 0.4); if (S.lift.line) v *= 0.4; else if (S.carry.step) v *= 0.5; else if (this.atHand()) v *= 0.75;
     let s = S.storm + v * dt;
     // A fire keeps it out, for as long as anybody wants to sit there.
     const k = S.inCamp; if (k >= 0) s = Math.min(s, Math.max(S.storm - 3 * dt, CAMP_S[k] - 26));
@@ -90,7 +93,7 @@ export class Trouble {
     if (inn && !this.held) { w.emit('swallowed', { x: w.cart.x, y: w.cart.y, z: w.cart.z }); w.teach('cold', 'The storm has you! It cracks the bell. Push out of it!'); } this.held = inn ? 1 : 0;
     if (!inn || S.phase !== 'run') return;
     w.damage(L.storm * 0.95 * dt / (S.up & 32 ? 0.6 : 1) / L.hurt); for (const p of w.on) if (p.st !== PS.Sit) p.stam = Math.max(0, p.stam - 1.5 * dt);
-    this.boltT -= dt; if (this.boltT <= 0) { this.boltT = 3.2 + this.R() * 2.4; this.bolt(); }
+    this.boltT -= dt; if (this.boltT <= 0) { this.boltT = 2.8 + this.R() * 2.2; this.bolt(); }
   }
   private bolt() {
     const w = this.sim, list = [], all = [w.cart, ...w.on]; for (let i = 0; i < 2; i++) { const q = all[(this.R() * all.length) | 0], x = q.x + (this.R() - 0.5) * 7, z = q.z + (this.R() - 0.5) * 7, f = w.phys.floor(x, q.y + 3, z, 14), b = { t: w.time + 1.5 + i * 0.5, x, y: f > -900 ? f : q.y, z, done: false }; w.boulders.push(b); list.push([b.t, b.x, b.y, b.z].map((n) => +n.toFixed(2))); }
@@ -100,13 +103,13 @@ export class Trouble {
   // ---------------------------------------------------------------- trouble on the road
   private stepDirector(dt: number) {
     const w = this.sim, S = w.S, c = w.cart, s = w.cartS;
-    const busy = S.wheel || S.thief || S.rolls.length || S.gale || S.clapper || w.wolves.length || S.aval || w.boulders.length || S.tipped || S.lift.line || S.returning > 0 || S.inCamp >= 0 || S.end.step > 0 || S.runaway || !w.on.some((p) => p.st === PS.Grip) || s < 95;
-    this.calm = busy ? 0 : this.calm + dt; if (busy) { this.next = Math.max(this.next, 9); return; }
-    this.next -= dt; if (this.next > 0) return;
+    const pair = S.level > 0 && (S.wheel || S.clapper), busy = (!pair && (S.wheel || S.clapper)) || S.thief || S.rolls.length || S.gale || S.carry.step || S.giant.eye || this.atHand() || w.carry.docked() || w.wolves.length || S.aval || w.boulders.length || S.tipped || S.lift.line || S.returning > 0 || S.inCamp >= 0 || S.end.step > 0 || S.runaway || !w.on.some((p) => p.st === PS.Grip) || s < 95;
+    this.calm = busy ? 0 : this.calm + dt; if (busy) { this.next = Math.max(this.next, [9, 6, 4][S.level]); return; }
+    this.next -= dt * (1 + S.giant.mood / 160); if (this.next > 0) return;
     const sp = ROUTE[nearestRoute(c.x, c.y, c.z, w.routeIndex, 40)], z = sp.zone, solo = w.on.length === 1, flat = Math.abs(c.slope) < (solo ? 1.9 : 11), nearLift = LIFT_S.some((l) => s > l - 14 && s < l + 6), bridge = this.bridge(s - 6, s + 14), ice = w.onIce(c.x, c.z), camp = CAMP_S.some((q) => Math.abs(q - s) < 18), last = s > ROUTE_LENGTH - 45;
     const list: string[] = []; if (nearLift || camp || last) { this.next = 6; return; }
-    if (!bridge && !ice && z !== 3) list.push('gale'); if (flat && !bridge && !ice) list.push('wheel', 'clapper'); if (flat && z !== 3 && !bridge && S.tools.some((t, i) => t.st === 'hook' && i !== Tool.Pulley)) list.push('thief');
-    if (!ice && z !== 3 && this.clear(s, 58)) list.push('rolls', 'rolls');
+    if (!bridge && !ice && z !== 3) list.push('gale'); if (flat && !bridge && !ice && !pair) list.push('wheel', 'clapper'); if (flat && z !== 3 && !bridge && S.tools.some((t, i) => t.st === 'hook' && i !== Tool.Pulley)) list.push('thief');
+    if (!ice && z !== 3 && !pair && this.clear(s, 58)) list.push('rolls', 'rolls');
     const pick = list.filter((k) => k !== this.lastKind); if (!pick.length) { this.next = 5; return; }
     const kind = pick[(this.R() * pick.length) | 0]; this.lastKind = kind; const [a, b] = this.L.every; this.next = a + this.R() * (b - a); this.start(kind);
   }
@@ -130,7 +133,7 @@ export class Trouble {
   private stepGale() {
     const w = this.sim, S = w.S; if (!S.gale) return; const q = w.time - S.gale - GALE.warn; if (q < 0) return;
     if (q > GALE.blow) { S.gale = 0; const g = w.on.filter((p) => p.st === PS.Grip); if (g.length && g.length === w.on.filter((p) => p.st !== PS.Ride).length) { for (const p of g) p.stam = Math.min(100, p.stam + 25); w.emit('stood', { i: g.length, x: w.cart.x, y: w.cart.y + 1, z: w.cart.z }); } return; }
-    if (q > 0.45) for (const p of w.on) if ((p.st === PS.Grip || p.st === PS.Ride) && !(p.input.b & 4) && !S.wedge) { const m = sampleAt(w.cartS); w.tumble(p, -m.tx * 6.5, 3.2, -m.tz * 6.5, 1.5); w.emit('blown', { p: p.id, x: p.x, y: p.y, z: p.z }); }
+    if (q > 0.45) for (const p of w.on) if ((p.st === PS.Grip || p.st === PS.Ride || p.st === PS.Carry) && !(p.input.b & 4) && !S.wedge) { const m = sampleAt(w.cartS); w.tumble(p, -m.tx * 6.5, 3.2, -m.tz * 6.5, 1.5); w.emit('blown', { p: p.id, x: p.x, y: p.y, z: p.z }); }
   }
   /** Shoving or shouting near something. */
   scare(id: number, r: number, shove: boolean) {

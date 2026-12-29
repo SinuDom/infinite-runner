@@ -3,6 +3,7 @@
  * run at the host, and this side only predicts its own walking and smooths everything else.
  */
 import * as THREE from 'three';
+import { fingerWalls } from '../sim/giant.ts';
 import { BUILD, CONFIG } from '../config.ts';
 import { clamp, damp, dist3d, hypot, lerp } from '../core/math.ts';
 import { newer, packFrame, packInput, stateKeys, unpackFrame, unpackInput, type Msg } from '../net/protocol.ts';
@@ -43,7 +44,7 @@ export class Session {
   command(c: Cmd) {
     if (this.mode === 'guest') {
       this.link?.send({ k: 'cmd', c } satisfies Msg); const p = this.own;
-      if (c.t === 'grip') { if (p.st === PS.Grip) this.guess = { st: PS.Walk, handle: -1, t: now() }; else if (p.st === PS.Walk) { const h = findHandle(this.view, p); if (h && !this.S.runaway && Math.abs(this.view.cart.speed) < 4) this.guess = { st: PS.Grip, handle: h.i, t: now() }; } }
+      if (c.t === 'grip') { if (p.st === PS.Grip || p.st === PS.Carry) this.guess = { st: PS.Walk, handle: -1, t: now() }; else if (p.st === PS.Walk) { const h = findHandle(this.view, p); if (h && h.id !== 'corner' && !this.S.runaway && Math.abs(this.view.cart.speed) < 4) this.guess = { st: PS.Grip, handle: h.i, t: now() }; } }
       // Show the own gesture at once, the echo from the host is skipped.
       if (c.t === 'shout' && now() - this.lastShout > 1) { this.lastShout = now(); this.local({ k: 'shout', p: this.me, i: c.i, x: p.x, y: p.y + 1.6, z: p.z }); }
       if (c.t === 'ping') this.local({ k: 'ping', p: this.me, x: c.x, y: c.y, z: c.z });
@@ -186,9 +187,10 @@ export class Session {
     while (this.queue.length && (this.queue[0].t <= rt || t - this.queue[0].at > 0.5)) { const q = this.queue.shift(), e = q.e; if (t - q.at > 1.5 && !LASTING.has(e.k)) continue; this.tellEvent(e); if (e.k === 'shoved' && e.p === this.me && Array.isArray(e.a)) this.knock = { x: +e.a[0] || 0, z: +e.a[1] || 0, t: 0.3 }; if (e.p === this.me && ['shoved', 'tumble', 'bonk', 'spawn', 'yelp'].includes(e.k)) this.guess = null; }
     // Clocks run on between messages.
     const S = this.view.S; if (!this.waiting) { if (S.phase === 'run') S.time += dt; if (S.end.step > 0) S.end.t += dt; }
-    // The cart stands in the way here too.
+    // The cart and the stone fingers stand in the way here too.
+    fingerWalls(this.sim.phys, S, this.view.time, this.fingers);
     if (this.kin) this.kinematic(this.sim.cart.body);
-    const p = this.view.players[this.me], real = this.buf[this.buf.length - 1].f.players[this.me], st = real.st; if (this.guess && (t - this.guess.t > 0.7 || (st === this.guess.st && p.st === this.guess.st && t - this.guess.t > 0.1) || (st !== PS.Walk && st !== PS.Grip))) this.guess = null;
+    const p = this.view.players[this.me], real = this.buf[this.buf.length - 1].f.players[this.me], st = real.st; if (this.guess && (t - this.guess.t > 0.7 || (st === this.guess.st && p.st === this.guess.st && t - this.guess.t > 0.1) || (st !== PS.Walk && st !== PS.Grip && st !== PS.Carry))) this.guess = null;
     const mode = this.guess ? this.guess.st : st, free = mode === PS.Walk && !this.waiting; const before = this.prevOwn.clone();
     if (free) {
       if (!this.wasFree) { const sx = before.x, sy = before.y, sz = before.z; const from = p; const x = this.prevOwn.lengthSq() ? sx : from.x, y = this.prevOwn.lengthSq() ? sy : from.y, z = this.prevOwn.lengthSq() ? sz : from.z; const far = dist3d({ x, y, z }, real) > 2.5; const q = far ? real : { x, y: Math.max(y, real.y), z }; this.mob = newMob(q.x, q.y, q.z); this.mob.yaw = p.yaw; this.mob.ground = real.ground; this.hist.length = 0; this.shift.set(0, 0, 0); this.accG = 0; this.bad = 0; }
@@ -200,7 +202,7 @@ export class Session {
     this.prevOwn.set(p.x, p.y, p.z); if (p.st === PS.Grip) { const h = this.gripSpot?.(); if (h) this.prevOwn.copy(h); } this.wasFree = free;
     this.inT += dt; if (this.inT >= 1 / 30 && !this.waiting) { this.inT = Math.min(this.inT - 1 / 30, 1 / 30); const q = ++this.seqIn & 65535; this.link.fast(packInput(q, input, free ? this.mob : null)); if (free) { this.hist.push({ q, x: this.mob.x, y: this.mob.y, z: this.mob.z }); if (this.hist.length > 90) this.hist.shift(); } }
   }
-  private knock = { x: 0, z: 0, t: 0 };
+  private fingers: boolean[] = []; private knock = { x: 0, z: 0, t: 0 };
   /** One step of the own porter, with the same pushes and brakes the host applies. */
   private stepOwn(input: Input, ice: number, run: boolean) {
     const m = this.mob, v = this.view, S = v.S, mover = this.sim.players[this.me].mover, w = windOn(S, v.time, m, input.b, Math.max(0, nearestRoute(v.cart.x, v.cart.y, v.cart.z, -1))); let wx = w.x * 1.7, wz = w.z * 1.7;
@@ -220,7 +222,7 @@ export class Session {
   traffic() { let n = 0; for (const p of this.peers) n += p.link.bytes; if (this.link) n += this.link.bytes; return n; }
 }
 /** Shown even when they arrive late, for example after another tab was open. */
-const LASTING = new Set(['start', 'teach', 'finalring', 'results', 'lost', 'reforged', 'returned', 'camp']);
+const LASTING = new Set(['unload', 'loaded', 'belldrop', 'handopen', 'handslam', 'handdone', 'quake', 'glare', 'unseen', 'grumpy', 'tickle', 'arrived', 'hush', 'start', 'teach', 'finalring', 'results', 'lost', 'reforged', 'returned', 'camp']);
 export const cleanName = (s: unknown) => String(s ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 12);
 /** Events carry only what is needed, with rounded numbers. */
 const short = (e: GameEvent) => { const o: any = {}; for (const k in e) { const v = (e as any)[k]; if (v === undefined) continue; o[k] = typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v; } return o; };

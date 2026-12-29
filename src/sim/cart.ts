@@ -31,6 +31,7 @@ export interface Drive {
   drift: { x: number; z: number } | null;  // wind
   ice: boolean; rims: boolean;
   turn: number;      // extra factor on turning speed
+  ext?: number;      // the mountain itself pushing along the road, newtons
   pace: number;      // factor on the walking speed: heaving, loose wheel
 }
 
@@ -55,7 +56,7 @@ export class Cart {
     const desc = (kinematic ? RAPIER.RigidBodyDesc.kinematicPositionBased() : RAPIER.RigidBodyDesc.dynamic()).setCanSleep(false);
     if (!kinematic) desc.setAdditionalMassProperties(MASS, { x: 0, y: 0.7, z: 0 }, { x: 460, y: 430, z: 270 }, { x: 0, y: 0, z: 0, w: 1 }).setLinearDamping(0.02).setAngularDamping(0.35).setCcdEnabled(true);
     this.body = w.createRigidBody(desc);
-    const g = groups(G_CART, G_STATIC | G_PLAYER);
+    const g = groups(G_CART, G_STATIC | G_PLAYER | 8);
     const add = (d: RAPIER.ColliderDesc, y: number, z = 0) =>
       this.hull.push(w.createCollider(d.setTranslation(0, y, z).setDensity(0).setFriction(0.55).setRestitution(0.12).setCollisionGroups(g), this.body));
     add(RAPIER.ColliderDesc.cuboid(0.96, 0.24, 1.55), 0.78);
@@ -147,7 +148,7 @@ export class Cart {
       const dir = Math.sign(d.push), cap = Math.abs(d.push) * grip * (d.pace > 1 ? 1.3 : 1);
       const part = d.full > 0 ? clamp(Math.abs(d.push) / d.full, 0, 1) : 0;
       const want = dir * targetSpeed(dir * slope) * (0.35 + 0.65 * part) * d.pace;
-      let X = MASS * gl;
+      let X = MASS * gl + (d.ext ?? 0);
       let F = 0;
       if (dir !== 0) {
         F = clamp(MASS * (want - v) * 2.4 - X + dir * roll, -cap, cap);

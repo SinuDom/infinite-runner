@@ -12,11 +12,15 @@ You need a computer with a keyboard and mouse, or a gamepad. One person clicks *
 
 Everybody grips a handle and pushes. Alone that is slow, so **heave together**: press Space on the beat and the cart surges. A **storm** follows you up the mountain. If it swallows the cart, the bell cracks, and a broken bell can only be reforged so often. On the way there is **trouble**: gales, rolling boulders, a loose wheel, a bird that steals tools. Somebody has to let go and deal with it. One porter may ride on the cart and steady the bell, but then a pair of hands is missing. Rest at the camp fires, buy upgrades with bronze scraps, stay quiet in the snow, and hang the bell in the temple.
 
-| Level | Storm | Reforging |
-|---|---|---|
-| Stroll | None | Always |
-| Climb | Follows you | Once |
-| Legend | Fast | Never |
+**The mountain is a giant, and it is asleep.** The road rises and falls with its breath. A stone hand blocks the way until every finger is tickled up at the same time. The cave is its ear, where every sound counts more. Near the top its eyes open, and then nobody moves. Quiet teams pass a sleeping giant, loud ones a grumpy one.
+
+**In three places the cart cannot pass.** Lift the bell off, take a corner each and carry it on poles across old boards. It swings: walk in step, steady it, stay on the boards and duck under the low trunks. If it swings too far it breaks loose. Mules take the corners nobody has a hand for, so it also works alone.
+
+| Level | Storm | Reforging | The giant | Along the way |
+|---|---|---|---|---|
+| Stroll | None | Always | Sleeps deeply | Trouble is rare, the bell swings gently |
+| Climb | Follows you | Once | Wakes from noise | Trouble can come in pairs, snow makes you cold, more wolves |
+| Legend | Fast | Never | Wakes quickly | All of it, sooner and harder |
 
 ## Controls
 

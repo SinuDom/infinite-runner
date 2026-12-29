@@ -7,6 +7,9 @@ import { LIFTS, TOWER } from '../world/layout.ts';
 import { deckPoint, DECKS } from '../world/props.ts';
 import { ROUTE, sampleAt } from '../world/route.ts';
 import { findAction, heldTool, ladderOf, lineOf } from './actions.ts';
+import { boardLat, HAND, PLACES, spot } from '../world/places.ts';
+import { CORNERS, HOIST, placeAt, rigPoint } from './carry.ts';
+import { EYE, fingerUp } from './giant.ts';
 import { HANDLES, HOOKS } from './cart.ts';
 import type { Sim } from './sim.ts';
 import { BEAT, GALE, rollAt, SEAT, thiefAt } from './trouble.ts';
@@ -119,8 +122,10 @@ export class Bots {
       });
       return;
     }
+    if (S.giant.eye && this.does('e' + S.giant.eye)) { const q = s.time - S.giant.eye + 0.45; if (q > EYE.warn && q < EYE.warn + EYE.look + 0.5) { this.note = 'eye'; ids.forEach((i) => this.idle(i, s.players[i].st === PS.Carry ? B.Brace : 0)); return; } }
+    if (this.carrying(ids, busy)) return; if (this.hand(ids, busy)) return;
     const L = LIFTS.find((l) => hypot(c.x - l.e, c.z + l.n) < 1.25 && c.y < l.top - 1 && c.y > l.bottom - 1.5);
-    if (S.lift.line || (L && c.speed < 1)) return this.lift(ids, S.lift.line ? S.lift.frame - 1 : LIFTS.indexOf(L), busy);
+    if (S.lift.line || (L && c.speed < 0.3)) return this.lift(ids, S.lift.line ? S.lift.frame - 1 : LIFTS.indexOf(L), busy);
 
     // Rest behind the wedge when the arms get tired on a slope.
     const steep = Math.abs(c.slope) > 7;
@@ -129,7 +134,7 @@ export class Bots {
     if (this.resting && ((low > 94 && S.wedge) || (!steep && !S.wedge))) this.resting = false;
     const wb = ids[0];
     const held = heldTool(s, wb);
-    const wantWedge = this.wedges && held !== Tool.Wedge && !S.wedge && S.tools[Tool.Wedge].st === 'hook' && (!steep || (this.resting && ids.length > 1)) && c.speed < 3;
+    const wantWedge = this.wedges && held !== Tool.Wedge && !S.wedge && S.tools[Tool.Wedge].st === 'hook' && (!steep || (this.resting && ids.length > 1)) && c.speed < 3 && !LIFTS.some((l) => hypot(c.x - l.e, c.z + l.n) < 5 && c.y < l.top - 2);
 
     this.heaving(ids);
     const fixing = this.skill > 0 && !!S.wheel && this.does('w' + S.wheel.t);
@@ -185,7 +190,7 @@ export class Bots {
       }
       if (this.backT > 0) { my = -1; mx = -mx; }
       if (S.ice.t > 0 && this.backT <= 0) my = 1;
-      if (Math.abs(c.slope) > 6 && c.long > 2.4 && c.slope < 0) my = 0.6;
+      if (Math.abs(c.slope) > 6 && c.long > 2.4 && c.slope < 0) my = 0.6; if (s.giant.inEar() && s.noise > 42 && this.does('q' + Math.floor(s.time / 9)) && Math.abs(c.slope) < 6) { my = 0; if (k === 0) this.cmd(id, { t: 'shout', i: 4 }, 1.2); }
       if (this.resting) {
         mx = 0; my = 0;
         if (!S.wedge) { b = B.Brace; if (k === 0) { if (held === Tool.Wedge) this.cmd(id, 'use', 0.8); else if (S.tools[Tool.Wedge].st !== 'held') { b = B.Brace; } } }
@@ -201,6 +206,35 @@ export class Bots {
   private wx = 0; private wz = 0; private waitT = 0;
   pendingTake = false;
   private backT = 0; private stillT = 0;
+
+  /** The bell on its poles. */
+  private carrying(ids: number[], busy: (id: number) => boolean): boolean {
+    const s = this.sim, S = s.S, c = s.cart, r = s.rig;
+    if (!S.carry.step) {
+      const i = placeAt(S, s.routeS); if (i < 0 || PLACES[i].s0 - s.routeS > 5.2 || S.lift.line) return false; this.note = 'unload'; if (c.speed > 0.4) { ids.forEach((q) => this.idle(q, B.Brace)); return true; }
+      ids.forEach((id, k) => { const p = s.players[id]; if (busy(id)) return; if (p.st === PS.Grip) { this.cmd(id, 'grip'); return; } if (p.st === PS.Ride) { this.cmd(id, 'interact'); return; } if (p.act?.id === 'unload') { this.idle(id, B.Interact); return; } if (dist2d(p, c) < 2.9) { this.idle(id, B.Interact); this.cmd(id, 'interact'); } else { const q = c.at(k & 1 ? 1.9 : -1.9, 0, k & 2 ? 1 : -0.4); this.go(id, q.x, q.z, 0.4); } }); return true;
+    }
+    this.note = 'carry ' + r.s.toFixed(1); const P = PLACES[S.carry.i]; if (S.carry.step !== 1 || S.carry.fall || s.time - S.carry.t < HOIST) { ids.forEach((q) => this.idle(q)); return true; }
+    const there = r.s >= P.s1 - 0.6, on = ids.filter((i) => s.players[i].st === PS.Carry), all = on.length === ids.filter((i) => !busy(i)).length, low = Math.min(...ids.map((i) => s.players[i].stam)); if (low < 14) this.breather = true; else if (low > 85) this.breather = false;
+    const sw = hypot(r.a, r.b), lim = 0.36 + 0.34 * (1 - this.skill); if (sw > lim && this.calmT <= 0 && !this.alarm) this.alarm = 0.12 + 0.75 * (1 - this.skill) * this.rnd(); if (this.alarm > 0 && (this.alarm -= 1 / 60) <= 0) { this.alarm = 0; this.calmT = 0.7 + 0.4 * this.rnd(); } this.calmT -= 1 / 60;
+    ids.forEach((id, k) => {
+      const p = s.players[id]; if (busy(id)) return;
+      if (there || this.breather) {
+        if (p.st === PS.Carry) { this.idle(id, B.Brace); if (sw < 0.2) this.cmd(id, 'grip'); return; } if (!there) { this.idle(id); return; }
+        if (p.act?.id === 'load') { this.idle(id, B.Interact); return; } const q = rigPoint(r, k & 1 ? 1.7 : -1.7, k & 2 ? 0.8 : -0.8); if (this.go(id, q.x, q.z, 0.7)) { this.idle(id, B.Interact); if (r.cs >= P.s1 - 5) this.cmd(id, 'interact'); } return;
+      }
+      if (p.st !== PS.Carry) { const h = [0, 3, 1, 2][k], q = rigPoint(r, CORNERS[h].x * 1.3, CORNERS[h].z); if (this.go(id, q.x, q.z, 0.8)) this.cmd(id, 'grip'); return; }
+      if (!all) { this.idle(id, B.Brace); return; }
+      const cs = r.s - CORNERS[p.handle].z, duck = P.duck.some((d) => Math.abs(d - cs) < 0.75 && this.does('d' + d + id + S.carry.t + Math.floor(S.carry.fall))), err = r.lat - boardLat(P, r.s + 0.9), mx = clamp(-err * 3.2, -1, 1);
+      p.input = { mx: Math.abs(mx) < 0.15 ? 0 : mx, my: 1, yaw: 0, b: duck || this.calmT > 0 ? B.Brace : 0 };
+    }); return true;
+  }
+  private breather = false; private calmT = 0; private alarm = 0;
+  /** Tickling the giant's fingers. */
+  private hand(ids: number[], busy: (id: number) => boolean): boolean {
+    const s = this.sim, S = s.S, c = s.cart, d = HAND.s - s.routeS; if (S.giant.done || S.giant.open || d < -2 || d > 4.6 || S.returning > 0) return false; this.note = 'hand'; const down = [0, 1, 2, 3].filter((i) => !fingerUp(S, i, s.time));
+    ids.forEach((id, k) => { const p = s.players[id]; if (busy(id)) return; if (p.st === PS.Grip) { if (c.speed < 0.3) this.cmd(id, 'grip'); this.idle(id, B.Brace); return; } if (p.st === PS.Ride) { this.cmd(id, 'interact'); return; } if (p.act?.id === 'tickle') { this.idle(id, B.Interact); return; } const order = ids.length === 1 ? down : down.filter((i) => i % ids.length === k).concat(down); if (!order.length) { this.idle(id); return; } const q = spot(HAND.s - 1.35, HAND.lat[order[0]]); if (this.go(id, q.x, q.z, 0.45)) { this.idle(id, B.Interact); this.cmd(id, 'interact'); } }); return true;
+  }
 
   private lift(ids: number[], li: number, busy: (id: number) => boolean) {
     const s = this.sim, S = s.S, L = LIFTS[li], c = s.cart;

@@ -59,6 +59,7 @@ export const uni = {
   uWave: { value: new THREE.Vector4(0, -999, 0, 0) },        // golden wave of the ending: centre, radius
   uWake: { value: 0 },                                        // route progress for waking patterns
   uLantern: { value: new THREE.Vector4(0, -999, 0, 12) },
+  uBreath: { value: new THREE.Vector4(0, 0, 1, 0) },         // the giant's chest: centre x and z, radius, lift
 };
 export type Uni = typeof uni;
 

@@ -75,3 +75,30 @@ Six ideas from two minds, scored from 1 to 10 by five voters who each played ano
 | **The big ride down.** Halfway up, the cart races downhill through a crowded village with everybody on board. | 7.30 | 6.7 | 6.0 | 9.2 | 6.0 | 8.6 |
 | **Secret wishes.** Everybody has a secret goal card, revealed at the end. | 6.38 | 8.2 | 5.4 | 8.5 | 3.5 | 6.3 |
 | **Forks in the road.** The path splits, and what waits behind each fork changes every climb. | 6.16 | 3.1 | 8.2 | 5.5 | 6.6 | 7.4 |
+
+## The third big round: the giant and the bell on poles
+
+The owner chose two of the six ideas above, the giant and the carrying, and asked for a much harder game with the difficulty spread over different things. Ringing the bell on purpose was not chosen and is not built.
+
+### The mountain is a giant
+
+- **It is shown, never told.** Nobody says "this is a giant" at the start. First the road breathes, then comes a hand that is warm and ticklish, then an ear, then two eyes. A small stone face beside the bells shows its mood: asleep, half awake, cross.
+- **Noise finally has a memory.** Before, noise only had a quick answer. Now loud moments also raise a mood that stays, and a grumpy giant breathes harder, looks more often and lets fingers fall sooner.
+- **The hand cannot trap anybody.** Fingers never come down on a head, the hand never closes on the cart, and after a while the giant scratches itself and opens the way for a team that does not find out how.
+- **Falling rocks no longer call more rocks.** In the ear, rocks hit the bell, the bell rang, and the ear answered with more rocks until the bell broke. That was unfair, not hard. The ear is now deaf while rocks fall, and one fall can hurt the bell only twice.
+- **The breathing moves the picture, not the ground of the simulation.** The hills rise and fall on the screen, and the cart feels a push and a pull. That way nothing can fall through or get stuck.
+
+### Carrying the bell
+
+- **The bell is a real pendulum.** Walking at full speed has almost the same rhythm as the swing, so it builds up. Bracing calms it but costs speed. There is a gauge that shows the swing from above and who is steadying.
+- **Mules help out.** With missing hands a mule stands between the poles, so one, two or three players can carry too. It is slower with fewer people. A second mule brings the cart.
+- **A carry without a drop is rewarded** with one scrap and a little repair.
+
+### Harder in different ways
+
+- **Skill:** the swing, narrow winding boards, low trunks, tighter steps on ice.
+- **Working together:** four fingers at once, walking in step, freezing at the same moment.
+- **Decisions:** two troubles at a time, quiet and slow or quick and loud, who leaves the cart.
+- **Stamina:** steep parts tire more, rests give back less, and in the snow breath returns slowly away from the lantern.
+- **Threats:** faster storm, more wolves and an ambush in the hollow, eyes, ear.
+- **Measured with test players.** On Climb, half-skilled teams of two and four mostly do not reach the top, careful ones do with a third to all of the bell left. On Legend even very good teams sometimes lose just before the end. Stroll still cannot be lost.

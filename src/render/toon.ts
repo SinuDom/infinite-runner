@@ -10,7 +10,7 @@ precision highp float;
 precision highp sampler2DShadow;
 uniform float uTime, uDens, uGlow, uWake;
 uniform vec3 uCam, uSunDir, uSunColor, uTint, uHaze, uHor, uZen;
-uniform vec4 uWind, uFocus, uShadowOn, uTrailPos, uWave, uLantern;
+uniform vec4 uBreath, uWind, uFocus, uShadowOn, uTrailPos, uWave, uLantern;
 uniform vec4 uLights[6];
 uniform vec3 uLightCol[6];
 uniform sampler2D uNoise, uM1, uM2, uTrail, uRoof;
@@ -225,6 +225,8 @@ void main() {
   vN = normalize(R * (n / s2));
   ${o.vworld ?? ''}
   vWp = w;
+  // The mountain breathes, and everything on it goes along.
+  if (uBreath.w > 0.0005) { vec2 bq = (w.xz - uBreath.xy) / uBreath.z; float bk = max(0.0, 1.0 - dot(bq, bq)); w.y += uBreath.w * bk * bk * (3.0 - 2.0 * bk); }
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
 

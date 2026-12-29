@@ -2,7 +2,11 @@
 import { dist2d, hypot, type V3 } from '../core/math.ts';
 import type { Props } from '../world/props.ts';
 import { LIFTS, TOWER } from '../world/layout.ts';
+import { HAND, PLACES, spot } from '../world/places.ts';
 import { HANDLES, HOOKS, RING } from './cart.ts';
+import { CORNERS, HOIST, placeAt, rigAt, rigPoint } from './carry.ts';
+import { fingerUp } from './giant.ts';
+import { nearestRoute, ROUTE } from '../world/route.ts';
 import { rotate } from './phys.ts';
 import { PS, Tool, TOOL_NAMES, type CartDyn, type PlayerDyn, type World } from './types.ts';
 
@@ -31,6 +35,11 @@ export const ropeLength = (w: World) => (w.S.up & 4 ? 22 : 14);
 /** Best grip nearby, or null. */
 export function findHandle(w: World, me: PlayerDyn): Action | null {
   if (w.S.phase === 'lobby' || w.S.tipped || w.S.lift.line || w.S.end.step > 0 || w.S.returning > 0) return null;
+  if (w.S.carry.step) {
+    if (w.S.carry.step !== 1 || w.S.carry.fall || w.time - w.S.carry.t < HOIST) return null; let a: Action = null, near = 1.9;
+    for (let i = 0; i < 4; i++) { if (w.players.some((p) => p.id !== me.id && p.st === PS.Carry && p.handle === i && w.S.players[p.id]?.on)) continue; const q = rigPoint(w.rig, CORNERS[i].x, CORNERS[i].z), d = dist2d(me, q); if (d < near && Math.abs(q.y - me.y) < 1.8) { near = d; a = { id: 'corner', key: 'E', verb: 'Take a corner', x: q.x, y: q.y + 1.1, z: q.z, i }; } }
+    return a;
+  }
   let best: Action = null, bd = 1.75;
   for (let i = 0; i < 4; i++) {
     if (w.players.some((p) => p.id !== me.id && p.st === PS.Grip && p.handle === i && w.S.players[p.id]?.on)) continue;
@@ -60,10 +69,19 @@ export function findAction(w: World, me: PlayerDyn, P: Props): Action | null {
     if (S.wedge && me.handle >= 2) return F('unwedge', 'Pull wedge out', cartPoint(c, 0.86, 0.3, 1.6));
     return null;
   }
+  if (me.st === PS.Carry) { const p = PLACES[S.carry.i]; return p && w.rig.s >= p.s1 - 0.6 && w.rig.cs >= p.s1 - 5 ? F('load', 'Load the bell', { x: rigAt(w.rig).x, y: rigAt(w.rig).y + 2.2, z: rigAt(w.rig).z }, 0, true) : null; }
   if (me.st === PS.BellRope) return { id: 'ring', key: 'F', verb: 'Pull together', x: me.x, y: me.y + 2, z: me.z };
   if (me.st === PS.Ride) return F('hopoff', 'Hop off', { x: me.x, y: me.y + 1.6, z: me.z });
   if (me.st === PS.Sit) return F('stand', 'Stand up', { x: me.x, y: me.y + 1.2, z: me.z });
   if (!free) return null;
+
+  // The bell on its poles, and the stone hand.
+  if (S.phase === 'run' && !S.tipped) {
+    if (S.carry.step === 1) { const p = PLACES[S.carry.i], q = rigAt(w.rig); if (w.rig.s >= p.s1 - 0.6 && w.rig.cs >= p.s1 - 5 && w.rig.h < 0.3) add(F('load', 'Load the bell', { x: q.x, y: q.y + 1.2, z: q.z }, 0, true), 3.4, -8); }
+    else if (!S.carry.step && !S.lift.line && S.returning <= 0) { const s = ROUTE[nearestRoute(c.x, c.y, c.z)].s, i = placeAt(S, s); if (i >= 0 && PLACES[i].s0 - s < 5.5 && c.speed < 0.5) add(F('unload', 'Lift the bell off', cartPoint(c, 0, 1.4, 0), i, true), 3.3, -8, 3); }
+    if (!S.giant.done && !S.giant.open) HAND.lat.forEach((l, i) => { if (fingerUp(S, i, w.time)) return; const q = spot(HAND.s, l); add(F('tickle', 'Tickle the finger', { x: q.x, y: q.y + 1.5, z: q.z }, i, true), 2.1, -3, 3); });
+  }
+  if (S.carry.step) return list.length ? list.sort((a, b) => a.d - b.d)[0].a : null;
 
   // Teammates hanging from an edge.
   for (const o of w.players) if (o.id !== me.id && o.st === PS.Hang && S.players[o.id]?.on) {

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, lerpAngle, smoothstep, wrapAngle } from '../core/math.ts';
 import { cartPoint } from '../sim/actions.ts';
+import { rigAt } from '../sim/carry.ts';
 import { G_STATIC, type Phys } from '../sim/phys.ts';
 import { PS, type World } from '../sim/types.ts';
 import { TOWER } from '../world/layout.ts';
@@ -26,23 +27,23 @@ export class FollowCamera {
   snap(yaw?: number) { this.fresh = true; if (yaw !== undefined) this.yaw = yaw; }
 
   update(w: World, me: number, at: THREE.Vector3, lookX: number, lookY: number, dt: number, time: number, together: number) {
-    const p = w.players[me], c = w.cart, grip = p.st === PS.Grip, S = w.S, wide = grip || p.st === PS.Line || p.st === PS.BellRope, cy = cartYaw(c);
+    const p = w.players[me], c = w.cart, carry = p.st === PS.Carry, grip = p.st === PS.Grip || carry, S = w.S, rig = carry ? rigAt(w.rig) : null, wide = grip || p.st === PS.Line || p.st === PS.BellRope, cy = rig ? rig.yaw : cartYaw(c);
     this.yaw -= lookX; this.pitch = clamp(this.pitch - lookY, -1.15, 0.62); this.idle = Math.abs(lookX) + Math.abs(lookY) > 0.0004 ? 0 : this.idle + dt;
-    const front = grip && p.handle < 2; this.seat = lerp(this.seat, front && settings.follow ? (p.handle === 1 ? 0.62 : -0.62) : 0, damp(2.5, dt));
+    const front = grip && !carry && p.handle < 2; this.seat = lerp(this.seat, front && settings.follow ? (p.handle === 1 ? 0.62 : -0.62) : 0, damp(2.5, dt));
     // With both hands busy the view turns along with the cart.
-    if (grip && settings.follow && this.idle > 1.1 && Math.abs(wrapAngle(cy - this.yaw)) < 1.9 && (front || Math.abs(c.speed) > 0.15)) { this.yaw = lerpAngle(this.yaw, cy + this.seat, damp(1.1 * smoothstep(1.1, 2.4, this.idle), dt)); this.pitch = lerp(this.pitch, front ? -0.33 : -0.20, damp(0.45, dt)); }
+    if (grip && settings.follow && this.idle > 1.1 && Math.abs(wrapAngle(cy - this.yaw)) < 1.9 && (front || Math.abs(carry ? w.rig.v : c.speed) > 0.15)) { this.yaw = lerpAngle(this.yaw, cy + this.seat, damp(1.1 * smoothstep(1.1, 2.4, this.idle), dt)); this.pitch = lerp(this.pitch, front ? -0.33 : -0.20, damp(0.45, dt)); }
     // After a runaway cart, and while hanging, the view helps until the player looks elsewhere.
     this.chase = S.runaway && !grip && Math.hypot(c.x - at.x, c.z - at.z) > 3 ? 1.2 : this.chase - dt; if (this.idle < 0.02) this.chase = Math.min(this.chase, 0); if (this.chase > 0 && settings.follow) { this.yaw = lerpAngle(this.yaw, Math.atan2(at.x - c.x, at.z - c.z), damp(1.6, dt)); this.pitch = lerp(this.pitch, clamp(Math.atan2(c.y - at.y, Math.hypot(c.x - at.x, c.z - at.z)) - 0.12, -0.9, 0.2), damp(1.2, dt)); }
     if (p.st === PS.Hang && this.idle > 0.3) { this.yaw = lerpAngle(this.yaw, p.yaw, damp(5, dt)); this.pitch = lerp(this.pitch, -0.28, damp(4, dt)); }
     const target = V(at.x, at.y + 1.55, at.z); let dist = 5;
-    if (grip) { const m = cartPoint(c, 0, 1.7, 0); target.lerp(V(m.x, m.y, m.z), front ? 0.45 : 0.62); target.y += 0.35; dist = 8; } else if (p.st === PS.Line) { const m = S.lift.frame === 3 ? V(TOWER.e, TOWER.h + 3 + S.lift.y * 0.8, -TOWER.n) : V(c.x, c.y + 1.4, c.z); target.lerp(m, 0.42); dist = 8.5; } else if (p.st === PS.BellRope) { target.lerp(V(TOWER.e, TOWER.h + 4.2, -TOWER.n), 0.6); dist = 9; } else if (p.st === PS.Sit) dist = 5.4; else if (p.st === PS.Hang) { dist = 6; target.y += 0.9; } else if (p.st === PS.Ride) { target.y -= 0.2; dist = 6.4; }
+    if (rig) { target.lerp(V(rig.x, rig.y + 1.35, rig.z), 0.72); target.y += 0.45; dist = 7.2; } else if (grip) { const m = cartPoint(c, 0, 1.7, 0); target.lerp(V(m.x, m.y, m.z), front ? 0.45 : 0.62); target.y += 0.35; dist = 8; } else if (p.st === PS.Line) { const m = S.lift.frame === 3 ? V(TOWER.e, TOWER.h + 3 + S.lift.y * 0.8, -TOWER.n) : V(c.x, c.y + 1.4, c.z); target.lerp(m, 0.42); dist = 8.5; } else if (p.st === PS.BellRope) { target.lerp(V(TOWER.e, TOWER.h + 4.2, -TOWER.n), 0.6); dist = 9; } else if (p.st === PS.Sit) dist = 5.4; else if (p.st === PS.Hang) { dist = 6; target.y += 0.9; } else if (p.st === PS.Ride) { target.y -= 0.2; dist = 6.4; }
     // Somebody who falls away is watched from the edge, not followed into the rock.
     if (p.st === PS.Lost && !this.fresh) target.copy(this.pivot);
     const off = Math.abs(target.x - this.pivot.x) + Math.abs(target.z - this.pivot.z) > 14; if (this.fresh || off) { this.pivot.copy(target); this.dist = this.clear = dist; }
     const f = damp(grip ? 9 : 16, dt); this.pivot.x = lerp(this.pivot.x, target.x, f); this.pivot.z = lerp(this.pivot.z, target.z, f); this.pivot.y = lerp(this.pivot.y, target.y, damp(p.ground ? 9 : 14, dt)); this.dist = lerp(this.dist, dist, damp(3, dt));
     const pit = this.pitch - 0.02, cp = Math.cos(pit), dir = V(Math.sin(this.yaw) * cp, -Math.sin(pit) + 0.0, Math.cos(this.yaw) * cp);
     // The bell gets out of the way: look over it instead of through it.
-    let block = 0; if (!wide) { const a = this.pivot, m = cartPoint(c, 0, 1.7, 0), rel = V(m.x, m.y, m.z).sub(a), l = clamp(rel.dot(dir), 0, this.dist), near = rel.addScaledVector(dir, -l), h = Math.hypot(near.x, near.z); if (l > 0.6 && Math.abs(near.y) < 1.5) block = smoothstep(1.7, 0.7, h); }
+    let block = 0; if (!wide || carry) { const a = this.pivot, m = cartPoint(c, 0, 1.7, 0), rel = V(m.x, m.y, m.z).sub(a), l = clamp(rel.dot(dir), 0, this.dist), near = rel.addScaledVector(dir, -l), h = Math.hypot(near.x, near.z); if (l > 0.6 && Math.abs(near.y) < 1.5) block = smoothstep(1.7, 0.7, h) * (carry ? 1.5 : 1); }
     this.over = lerp(this.over, block, damp(4, dt)); dir.y += this.over * 0.42; dir.normalize();
     const right = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)), want = this.pivot.clone().addScaledVector(right, wide ? 0 : 0.28).add(V(0, 0.18, 0)), D = this.dist * (1 + Math.max(0, pit) * -0.35);
     // Feel for rock with a small bundle of rays.

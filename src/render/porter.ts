@@ -139,6 +139,7 @@ class Cloak {
 export interface Drive {
   x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; st: PS; t: number; ground: boolean; handle: number; mx: number; my: number;
   strain: number; slip: number; brace: boolean; slope: number; stam: number;
+  pole?: { h: number; side: number; load: number; swing: number };   // carrying: height of the pole over the feet, which shoulder
   hands?: [THREE.Vector3, THREE.Vector3]; hold: number;    // tool in the hand, -1 none
   floor: (x: number, z: number) => number; look?: THREE.Vector3;
 }
@@ -238,6 +239,13 @@ export class Porter {
       pelvis = E(ln * 0.62, Math.sin(this.phase * TAU) * -0.07, 0); belly.x = ln * 0.30; chest.set(ln * 0.18 + sh2, 0, sh * 2); head.set(-ln * 0.85 + (work > 0.6 ? -0.12 : 0), d.mx * -0.35, sh);
       if (d.hands) { for (const i of [0, 1]) { hand[i].copy(toLocal(d.hands[i])).add(V(0, 0.040, 0.072)); handUp[i] = 1; curl[i] = 1.5; } }
       elbow[0].set(-1, -0.5, 0.4); elbow[1].set(1, -0.5, 0.4); mood = d.brace || work > 0.62 ? 2 : along < -0.6 ? 5 : 0; if (slide > 0.3) mood = 5; plant(); void pull;
+    } else if (st === PS.Carry && d.pole) {
+      // One shoulder under the pole, one hand on it, small careful steps. Ducking goes down on bent knees.
+      const { h, side, load, swing } = d.pole, i1 = side > 0 ? 1 : 0, o1 = 1 - i1, v = Math.max(sp, 0), low = clamp(1.44 - h, 0, 0.95), squat = clamp01(low / 0.45);
+      if (v > 0.12) gait(lx / (sp || 1), clamp(lz / Math.max(0.2, sp), -1, 1), v, 0.92, 0.07, 0.66, 0.14); else { foot[0].set(-0.17, 0.09, -0.08 - squat * 0.12); foot[1].set(0.17, 0.09, 0.08 + squat * 0.10); }
+      const bob = Math.cos(this.phase * TAU * 2) * 0.012 * clamp01(v), tip = Math.sin(time * 3.1) * swing * 0.05; P.set(-side * 0.02 + tip, 0.93 / s - low * 0.86 / s + bob, 0.02 + squat * 0.10); pelvis = E(-0.06 - squat * 0.22, Math.sin(this.phase * TAU) * -0.05, side * -0.04 * load); belly.x = -0.05 - squat * 0.10; chest.set(-0.04, 0, side * 0.09 * load - tip); head.set(0.10 + squat * 0.22, side * -0.10, -side * 0.20 * load);
+      const y = h / s; hand[i1].set(side * 0.20, y + 0.05, -0.30); handUp[i1] = 1; curl[i1] = 1.5; elbow[i1].set(side * 1.0, -0.5, 0.1); if (swing > 0.30 || d.brace) { hand[o1].set(side * 0.13, y + 0.04, -0.50); handUp[o1] = 1; curl[o1] = 1.5; elbow[o1].set(-side, -0.7, 0); } else { const q = Math.sin(this.phase * TAU + (o1 ? 0 : Math.PI)) * -0.2 * clamp01(v); hand[o1].set(-side * 0.30, 0.95 - low * 0.6, -0.05 + q); }
+      mood = swing > 0.55 ? 5 : d.brace || d.stam < 25 ? 2 : swing < 0.12 && load > 0.9 && Math.sin(time * 0.5 + this.kind) > 0.5 ? 4 : 0; plant();
     } else if (st === PS.Tumble || st === PS.Lost) {
       // Loose and rolling: the body turns about its middle while the limbs fling about.
       const v = Math.hypot(d.vx, d.vz), settle = d.ground && v < 1.2 ? 1 : 0; this.spin += dt * (st === PS.Lost ? 5 : settle ? 0 : 3 + v * 1.7);

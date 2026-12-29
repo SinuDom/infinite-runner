@@ -3,18 +3,21 @@ import { clamp, clamp01, dist2d, dist3d, hypot, lerp, lerpAngle, rng, wrapAngle 
 import { CAMPS, LAKE, LIFTS, TOWER } from '../world/layout.ts';
 import { waterLevel, type Props } from '../world/props.ts';
 import { nearestRoute, ROUTE, routeS, sampleAt } from '../world/route.ts';
+import { HAND, spot } from '../world/places.ts';
 import type { Terrain } from '../world/terrain.ts';
 import { bellRopeSpot, cartLocal, cartPoint, findAction, findHandle, heldTool, ladderOf, lineOf, ropeLength, teamSize } from './actions.ts';
 import { Cart, HANDLES, HOOKS, RING } from './cart.ts';
 import { Mover, newMob, type Mob } from './mover.ts';
 import { Phys, quatYPR } from './phys.ts';
+import { Carrying, CORNERS, newCarry, PLACES_OF, rigAt } from './carry.ts';
+import { GiantMind, newGiant } from './giant.ts';
 import { GALE, galeAt, LEVELS, SEAT, Trouble } from './trouble.ts';
 import {
   B, GESTURES, newStats, PS, SHOUTS, TICK, Tool, Up, UPGRADES, WS,
   type Cmd, type GameEvent, type Input, type PlayerDyn, type Shared, type ToolState, type Wolf, type World,
 } from './types.ts';
 
-export interface SaveData { v: 1; camp: number; time: number; up: number; scraps: number; wallet: number; bell: number; best: number; falls: number; level?: number; forge?: number }
+export interface SaveData { v: 1; camp: number; time: number; up: number; scraps: number; wallet: number; bell: number; best: number; falls: number; level?: number; forge?: number; mood?: number; hand?: boolean; carried?: number }
 
 /** Newtons per player by team size. */
 export const FORCE = [0, 1800, 900, 650, 520];
@@ -68,7 +71,7 @@ export class Sim implements World {
   private R = rng((Math.random() * 1e9) | 0);
   private F1 = 0;                       // current newtons per player
   private hint = -1; private ri = 0;    // nearest route index
-  trouble: Trouble;
+  trouble: Trouble; giant: GiantMind; carry: Carrying;
   boulders: { t: number; x: number; y: number; z: number; done: boolean }[] = [];
   private react = -99; private wolfEnd = 0; private snowPush = 0;
   private warned = false;
@@ -84,13 +87,13 @@ export class Sim implements World {
   constructor(public terrain: Terrain, public props: Props, practice = false) {
     this.phys = new Phys(terrain, props);
     this.cart = new Cart(this.phys);
-    this.practice = practice; this.trouble = new Trouble(this);
+    this.practice = practice; this.trouble = new Trouble(this); this.giant = new GiantMind(this); this.carry = new Carrying(this);
     this.S = {
       phase: 'lobby', players: [0, 1, 2, 3].map((id) => ({ id, name: '', porter: id, on: false, ready: false })), time: 0, best: 0, gate: 0, bell: 100,
       tools: [0, 1, 2, 3].map(() => ({ st: 'hook', p: -1, x: 0, y: 0, z: 0, t: 0 }) as ToolState), rope: { cart: false, anchor: -1 }, wedge: false, tipped: false, runaway: false,
       lift: { frame: 0, line: false, y: 0, ph: 'idle', t: 0 }, ws: 0, wsMask: [0, 0], camp: -1, campMask: 0, inCamp: -1, scraps: 0, wallet: 0, open: 0, up: 0,
       aval: null, ice: { t: 0, broken: false }, end: { step: 0, t: 0, gripped: 0, swing: 0 }, stats: [0, 1, 2, 3].map(newStats), falls: 0, returning: 0, stuck: false, teach: [], code: '',
-      level: 1, storm: -999, forge: 1, lost: false, beat: { t: 0, combo: 0 }, wheel: null, thief: null, rolls: [], gale: 0, clapper: 0,
+      level: 1, storm: -999, forge: 1, lost: false, beat: { t: 0, combo: 0 }, wheel: null, thief: null, rolls: [], gale: 0, clapper: 0, giant: newGiant(), carry: newCarry(),
     };
     for (let i = 0; i < 4; i++) this.players.push(this.makePlayer(i));
     this.cart.place(0, 0, 0, 0);
@@ -135,7 +138,7 @@ export class Sim implements World {
   leave(id: number) {
     const p = this.players[id];
     if (!this.S.players[id].on) return;
-    this.release(p, false);
+    this.release(p, false); this.letGo(p);
     this.dropTool(p, true);
     this.S.players[id].on = false; this.S.players[id].ready = false;
     p.st = PS.Walk; p.t = 0;
@@ -155,6 +158,7 @@ export class Sim implements World {
       this.cart.place(s.x, s.y, s.z, Math.atan2(-s.tx, -s.tz));
       this.parked = true; this.healed = save.camp; S.inCamp = save.camp;
       this.players.forEach((p) => this.toCart(p));
+      S.giant = { ...newGiant(), mood: save.mood ?? 0, done: save.hand ?? c.s > 398 }; S.carry = { ...newCarry(), done: save.carried ?? PLACES_OF(c.s) };
       for (const k of ['push', 'noise', 'wedge', 'steer']) this.taught.add(k);
     }
     this.syncCart();
@@ -162,11 +166,18 @@ export class Sim implements World {
   }
   saveData(): SaveData {
     const S = this.S;
-    return { v: 1, camp: S.camp, time: S.time, up: S.up, scraps: S.scraps, wallet: S.wallet, bell: S.bell, best: S.best, falls: S.falls, level: S.level, forge: S.forge };
+    return { v: 1, camp: S.camp, time: S.time, up: S.up, scraps: S.scraps, wallet: S.wallet, bell: S.bell, best: S.best, falls: S.falls, level: S.level, forge: S.forge, mood: S.giant.mood, hand: S.giant.done, carried: S.carry.done };
   }
   dispose() { this.phys.world.free(); }
   get on() { return this.players.filter((p) => this.S.players[p.id].on); }
-  get cartS() { return ROUTE[this.ri].s; }
+  /** Route metre of the cart itself. */
+  get routeS() { return ROUTE[this.ri].s; }
+  /** Route metre of the bell: on the cart, or on its poles. */
+  get cartS() { return this.S.carry.step === 1 ? this.rig.s : ROUTE[this.ri].s; }
+  get rig() { return this.carry.rig; }
+  rand() { return this.R(); }
+  resetHint() { this.hint = -1; this.stuckT = 0; }
+  hookTool(i: number) { this.hook(i); }
   get routeIndex() { return this.ri; }
 
   // ---------------------------------------------------------------- orders
@@ -177,10 +188,12 @@ export class Sim implements World {
       case 'ready': S.players[id].ready = c.v === true; break;
       case 'grip': {
         if (p.st === PS.Grip) { this.release(p, true); break; }
+        if (p.st === PS.Carry) { this.carry.lost(p.id); this.letGo(p); this.emit('letgo', { p: id }); break; }
         if (p.st !== PS.Walk) break;
         const a = findHandle(this, p);
         if (!a) break;
         if (S.runaway || this.cart.speed > 4) { this.emit('deny', { p: id, s: 'Too fast to grab!' }); break; }
+        if (a.id === 'corner') { const h = heldTool(this, id); if (h >= 0) { if (h === Tool.Rope) S.rope = { cart: false, anchor: -1 }; this.hook(h); } p.st = PS.Carry; p.t = 0; p.handle = a.i; p.act = null; this.emit('grip', { p: id, i: a.i }); this.teach('carry', 'Walk in step. Hold the right mouse button to steady the bell.'); break; }
         p.st = PS.Grip; p.t = 0; p.handle = a.i; p.act = null; this.parked = false;
         if (!S.gate && S.phase === 'run') this.gateGrip(p);
         this.emit('grip', { p: id, i: a.i });
@@ -208,7 +221,7 @@ export class Sim implements World {
           const w = this.wolves.filter((q) => q.st < WS.Drag && dist2d(q, p) < 9).sort((a, b) => dist2d(a, p) - dist2d(b, p))[0];
           if (w) this.scare(w);
           this.trouble.scare(id, 7, false);
-        }
+        } else if (c.i === 4 && this.time - this.hushT > 5) { this.hushT = this.time; const n = Math.min(this.noise, 14); this.noise -= n; if (n > 4) this.emit('hush', { p: id, v: n }); }
         break;
       }
       case 'ping': if (this.time - p.pingT < 0.4 || ![c.x, c.y, c.z].every((v) => Number.isFinite(v) && Math.abs(v) < 5000)) break; p.pingT = this.time; this.emit('ping', { p: id, x: c.x, y: c.y, z: c.z }); break;
@@ -236,6 +249,9 @@ export class Sim implements World {
     }
   }
 
+  private hushT = -9;
+  /** Hands off the handle, the bell frame or the seat, whatever it is. */
+  letGo(p: P) { if (p.st === PS.Grip) this.release(p, false); else if (p.st === PS.Ride) this.hopOff(p); else if (p.st === PS.Carry) { p.st = PS.Walk; p.t = 0; p.act = null; const s = CORNERS[p.handle].x < 0 ? -1 : 1, x = p.x + Math.cos(p.yaw) * s * 0.35, z = p.z - Math.sin(p.yaw) * s * 0.35; p.handle = -1; this.setMob(p, x, p.y, z); } }
   private release(p: P, choice: boolean) {
     if (p.st !== PS.Grip) return;
     const h = HANDLES[p.handle];
@@ -256,7 +272,7 @@ export class Sim implements World {
   }
   tumble(p: P, vx: number, vy: number, vz: number, secs = 1.6, scream = true) {
     if (p.st === PS.Lost || p.st === PS.BellRope) return;
-    if (p.st === PS.Grip) { p.handle = -1; }
+    if (p.st === PS.Grip) { p.handle = -1; } if (p.st === PS.Carry) { this.carry.lost(p.id); p.handle = -1; }
     p.act = null;
     if (p.st !== PS.Tumble) { p.t = 0; this.setMob(p, p.x, p.y, p.z); }
     p.st = PS.Tumble; p.tumbleT = Math.min(3, secs); p.edge = null;
@@ -325,6 +341,8 @@ export class Sim implements World {
         p.st = PS.Line; p.t = 0; p.handle = [0, 1, 2, 3].find((k) => !used.includes(k)); p.edge = null;
         break;
       }
+      case 'tickle': p.act = { id: 'tickle', t: 0, i: a.i }; this.emit('kneel', { p: p.id }); break;
+      case 'unload': case 'load': if (p.st === PS.Carry) this.letGo(p); p.act = { id: a.id, t: 0, i: 0 }; break;
       case 'fixwheel': p.act = { id: 'fixwheel', t: 0, i: 0 }; this.emit('kneel', { p: p.id }); break;
       case 'ride': p.st = PS.Ride; p.t = 0; p.act = null; p.edge = null; this.emit('aboard', { p: p.id, x: p.x, y: p.y, z: p.z }); this.teach('ride', 'Riding keeps the bell quiet and safe. The others push harder.'); break;
       case 'pullin': p.act = { id: 'pullin', t: 0, i: a.i }; break;
@@ -378,7 +396,7 @@ export class Sim implements World {
       if (o.id === p.id || Math.abs(o.y - p.y) > 1.5) continue;
       const dx = o.x - p.x, dz = o.z - p.z, d = hypot(dx, dz);
       if (d > 2.0 || (d > 0.5 && (dx * f.x + dz * f.z) / d < 0.35)) continue;
-      if (o.st === PS.Grip) this.release(o, false);
+      if (o.st === PS.Grip) this.release(o, false); if (o.st === PS.Carry) { this.carry.lost(o.id); this.letGo(o); }
       if (o.st === PS.Sit) o.st = PS.Walk;
       if (o.st !== PS.Walk) continue;
       o.pushV = { x: f.x * 6.6, z: f.z * 6.6, t: 0.3 }; o.deaf = 0.9;
@@ -390,11 +408,13 @@ export class Sim implements World {
 
   // ---------------------------------------------------------------- noise
   addNoise(n: number, x = this.cart.x, y = this.cart.y, z = this.cart.z) {
-    if (this.S.phase !== 'run' || this.S.end.step > 0) return;
+    if (this.S.phase !== 'run' || this.S.end.step > 0) return; if (this.giant.inEar()) n *= this.dull > this.time ? 0.35 : EAR_GAIN[this.S.level];
     this.noise = Math.min(100, this.noise + n);
     this.emit('noise', { v: n, x, y, z });
     this.teach('noise', 'The bell is loud. The mountain listens.');
   }
+  /** Falling rocks drown out everything: what they do to the bell must not call for more of them. */
+  dull = -9; private fallHits = 0;
   private zone() { return ROUTE[this.ri].zone; }
 
   private react100() {
@@ -412,7 +432,7 @@ export class Sim implements World {
   }
   spawnWolves() {
     if (this.wolves.length) return;
-    const n = this.on.length + 1, c = this.cart;
+    const n = this.on.length + 1 + this.trouble.L.pack, c = this.cart;
     const spots = this.props.pines.filter((q) => { const d = dist2d(q, c); return d > 14 && d < 30 && Math.abs(q.y - c.y) < 8; });
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + this.R(), q = spots.length ? spots[(this.R() * spots.length) | 0] : { x: c.x + Math.cos(a) * 18, z: c.z + Math.sin(a) * 18 };
@@ -423,10 +443,11 @@ export class Sim implements World {
     this.emit('react', { i: 1, x: c.x, y: c.y, z: c.z });
     this.teach('wolves', 'Hold the lantern, shove, or shout close by to scare a wolf.');
   }
-  dropRocks(z: number) {
+  dropRocks(z: number, count = 6) {
+    this.dull = Math.max(this.dull, this.time + 1.6 + count * 0.86 + 3); if (!this.boulders.length) this.fallHits = 0;
     const targets = [this.cart, ...this.on];
     const list = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < count; i++) {
       const q = targets[(this.R() * targets.length) | 0];
       const s = clamp(this.cartS + (this.R() - 0.4) * 9, 0, 1e9), m = sampleAt(s);
       const pick = i % 2 === 0;
@@ -464,6 +485,7 @@ export class Sim implements World {
   }
   private doReturn() {
     const S = this.S, w = this.props.waystones[S.ws], c = this.cart;
+    this.carry.cancel(); this.giant.reset(S.giant.done);
     for (const p of this.on) if (p.st === PS.Grip) this.release(p, false);
     S.wedge = false; S.tipped = false; S.runaway = false; S.returning = 0; S.stuck = false; S.ice = { t: 0, broken: false };
     S.rope = { cart: false, anchor: -1 };
@@ -544,13 +566,13 @@ export class Sim implements World {
 
     for (const p of this.on) this.stepPlayer(p, dt);
     this.stepActs(dt);
-    this.trouble.step(dt);
+    this.trouble.step(dt); this.giant.step(dt); this.carry.step(dt);
     this.stepLift(dt);
     this.stepCart(dt, sp);
     this.phys.world.step();
     c.after(dt);
     this.syncCart();
-    this.gripPlayers(dt);
+    this.gripPlayers(dt); this.carry.place();
     if (S.phase === 'run' || S.phase === 'ending') {
       this.afterCart(dt, sp);
       this.stepNoise(dt, sp);
@@ -626,11 +648,12 @@ export class Sim implements World {
       case PS.Grip: {
         const steep = Math.abs(c.slope) > 8;
         const pushing = Math.abs(i.my) > 0.1 || Math.abs(i.mx) > 0.1;
-        if (i.b & B.Brace) use = 4; else if (steep && pushing && !S.wedge) use = 6;
+        if (i.b & B.Brace) use = 4; else if (steep && pushing && !S.wedge) use = this.trouble.L.tire;
         if (pushing && i.my > 0.1) S.stats[p.id].push += dt * Math.max(0, c.long) * (1 + Math.max(0, c.slope) / 6);
         if (c.speed > 4.4 || S.tipped) { const v = c.speed * 0.6; this.tumble(p, c.vx * 0.5 + this.R() - 0.5, v * 0.35, c.vz * 0.5 + this.R() - 0.5, 1.4); }
         break;
       }
+      case PS.Carry: use = this.rig.h > 0.5 && !S.carry.fall ? (i.b & B.Brace ? 4 : 3.1) : 0; p.pushV.t = 0; break;
       case PS.Tumble: {
         const m = p.mob;
         const g0 = m.ground;
@@ -706,13 +729,20 @@ export class Sim implements World {
       }
     }
     // Stamina.
-    if (use > 0) { p.stam = Math.max(0, p.stam - use * dt); p.rest = 0; } else { p.rest += dt; if (p.rest > 1) p.stam = Math.min(100, p.stam + 20 * dt); }
+    if (use > 0) { p.stam = Math.max(0, p.stam - use * dt); p.rest = 0; } else { p.rest += dt; if (p.rest > 1) p.stam = Math.min(100, p.stam + 20 * this.warmth(p) * dt); }
     if (p.stam <= 0) {
+      if (p.st === PS.Carry) { this.carry.lost(p.id); this.letGo(p); p.st = PS.Pant; p.t = 0; this.emit('pant', { p: p.id }); this.teach('tired2', 'Out of breath. Set the bell down with E now and then.', p.id); }
       if (p.st === PS.Grip) { this.release(p, false); S.stats[p.id].letgo++; p.st = PS.Pant; p.t = 0; this.emit('pant', { p: p.id }); this.teach('tired', 'Out of breath. Rest on flat ground or behind the wedge.', p.id); }
       else if (p.st === PS.Walk) p.runlock = true;
     }
     // Hands on the handle or the line follow in gripPlayers().
     if (p.st !== PS.Grip) { p.pz = 0; }
+  }
+
+  /** Breath comes back slowly in the snow, unless a lantern or a fire is near. */
+  warmth(p: P) {
+    const S = this.S, L = this.trouble.L, z = this.zone(); if (z < 4 || S.inCamp >= 0 || S.end.step > 0 || S.phase !== 'run') return L.rest; const t = S.tools[Tool.Lantern], q = t.st === 'held' ? this.players[t.p] : t.st === 'ground' ? t : t.st === 'hook' ? this.cart : null;
+    if (L.frost < 1) this.teach('frost', 'It is freezing. Breath comes back faster close to the lantern.'); return L.rest * (q && dist2d(p, q) < (t.st === 'held' ? 6 : 2.6) ? 1 : L.frost);
   }
 
   /** The top of a wall right in front, if a porter can climb it: up to 2 m high, flat, with room to stand. */
@@ -779,6 +809,11 @@ export class Sim implements World {
       } else if (a.id === 'right') {
         if (!(p.input.b & B.Interact) || !S.tipped || p.st !== PS.Walk || dist2d(p, this.cart) > 3.6) { p.act = null; continue; }
         lifting++;
+      } else if (a.id === 'tickle') {
+        const q = spot(HAND.s, HAND.lat[a.i]); if (!(p.input.b & B.Interact) || p.st !== PS.Walk || S.giant.open || S.giant.done || dist2d(p, q) > 2.6) { p.act = null; continue; }
+        if (a.t >= 1.5) { p.act = null; this.giant.tickle(p.id, a.i); }
+      } else if (a.id === 'unload' || a.id === 'load') {
+        const q = a.id === 'load' ? rigAt(this.rig) : this.cart; if (!(p.input.b & B.Interact) || p.st !== PS.Walk || dist2d(p, q) > 4.6 || S.carry.step !== (a.id === 'load' ? 1 : 0)) { p.act = null; continue; }
       } else if (a.id === 'fixwheel') {
         if (!(p.input.b & B.Interact) || !S.wheel || p.st !== PS.Walk || dist2d(p, this.cart) > 3.4) { p.act = null; continue; }
       } else if (a.id === 'pullin') {
@@ -797,7 +832,7 @@ export class Sim implements World {
         this.rightFrom = { x: c.x, y: c.y, z: c.z, q: { ...c.q }, y1: f > -900 ? f + 0.05 : c.y, yaw: Math.atan2(-c.fwd.x, -c.fwd.z) };
         this.emit('heave', { x: c.x, y: c.y, z: c.z });
       }
-    } else if (!S.tipped && S.lift.ph !== 'hold') { if (!S.wheel || !this.on.some((p) => p.act?.id === 'fixwheel')) this.righting = 0; }
+    } else if (!S.tipped && S.lift.ph !== 'hold') { if (!this.on.some((p) => p.act?.id === 'unload' || p.act?.id === 'load')) if (!S.wheel || !this.on.some((p) => p.act?.id === 'fixwheel')) this.righting = 0; }
     else if (S.lift.ph === 'hold' && !this.on.some((p) => p.act?.id === 'pullin')) this.righting = 0;
   }
 
@@ -821,6 +856,7 @@ export class Sim implements World {
     }
     if (S.lift.line && S.lift.frame < 3) return; // the lift moves it
     if (S.end.step > 0) { c.frozen = true; c.pose(TOWER.e, TOWER.h + 0.02, -TOWER.n, quatYPR(this.endYaw)); return; }
+    if (S.carry.step > 0) { c.frozen = true; return; } // the mule brings it
     c.frozen = false;
 
     let push = 0, hold = 0, steer = 0, grips = 0, brace = false;
@@ -874,7 +910,7 @@ export class Sim implements World {
     }
     const gale = galeAt(S, this.time); if (gale > 0 && !S.wedge && grips > 0) push -= gale * (brace ? 300 : 900) * clamp01(1 - hold / 4000);
     c.drive(dt, {
-      push, full: F * teamSize(this), hold: hold + mercy, steer: clamp(steer + (Math.abs(c.long) > 0.3 ? this.trouble.pull() : 0), -1, 1), pace: this.trouble.pace(), lock: S.wedge || (this.parked && grips === 0),
+      push, full: F * teamSize(this), hold: hold + mercy, steer: clamp(steer + (Math.abs(c.long) > 0.3 ? this.trouble.pull() : 0), -1, 1), pace: this.trouble.pace(), lock: S.wedge || ((this.parked || this.carry.docked()) && grips === 0), ext: this.giant.pull(),
       drift, ice, rims: (S.up & (1 << Up.Rims)) !== 0, turn: 1,
     });
     void sp;
@@ -927,7 +963,7 @@ export class Sim implements World {
     S.runaway = !grips && c.speed > (was ? 3.8 : 4) && !S.lift.line;
     if (S.runaway && !was) { this.emit('runaway', { x: c.x, y: c.y, z: c.z }); this.teach('runaway', 'It is loose! Wait until it slows down.'); }
     // Tipped over.
-    if (this.rightT < 0 && !S.lift.line && S.end.step === 0) {
+    if (this.rightT < 0 && !S.lift.line && S.end.step === 0 && !S.carry.step) {
       this.tipT = c.up.y < 0.5 && c.speed < 1.2 ? this.tipT + dt : 0;
       if (this.tipT > 0.7 && !S.tipped) {
         S.tipped = true; S.wedge = false; if (S.tools[Tool.Wedge].st === 'used') this.hook(Tool.Wedge);
@@ -944,7 +980,7 @@ export class Sim implements World {
     const reach = Math.max(sp.w / 2 + 14, 16);
     const far = !spur && (dy < -3.2 || lat > reach || (sp.bridge && dy < -1.5));
     if (!far && !wet) this.lastSafeY = c.y;
-    if ((wet || far) && !S.lift.line && this.rightT < 0 && S.end.step === 0) {
+    if ((wet || far) && !S.lift.line && !S.carry.step && this.rightT < 0 && S.end.step === 0) {
       if (this.lostT === 0 && wet) this.emit('splash', { x: c.x, y: wl, z: c.z, v: 3 });
       this.lostT += dt;
       if (this.lostT > 3 || c.y < -30) { this.lostT = 0; this.returnCart(wet ? 'water' : 'far'); }
@@ -956,7 +992,7 @@ export class Sim implements World {
       const t = c.speed < 0.25 ? S.ice.t + dt : Math.max(0, S.ice.t - dt * 2.5);
       if (Math.floor(t * 2) !== Math.floor(S.ice.t * 2) || (t === 0) !== (S.ice.t === 0)) S.ice = { t, broken: false }; else S.ice.t = t;
       if (t > 1.5) this.teach('ice', 'The ice is cracking. Keep moving!');
-      if (t >= 6) { S.ice = { t: 6, broken: true }; this.emit('icebreak', { x: c.x, y: c.y, z: c.z }); this.damage(10); this.returnCart('ice'); this.toLakeStart(); }
+      if (t >= this.trouble.L.ice) { S.ice = { t: 6, broken: true }; this.emit('icebreak', { x: c.x, y: c.y, z: c.z }); this.damage(10); this.returnCart('ice'); this.toLakeStart(); }
     } else if (!S.ice.broken && S.ice.t > 0) S.ice = { t: 0, broken: false };
     // Stuck.
     const moved = hypot(c.x - this.lx, c.z - this.lz);
@@ -966,14 +1002,15 @@ export class Sim implements World {
   private toLakeStart() { const w = this.props.waystones.filter((q) => q.s <= S_.lake0 + 6).pop(); if (w) this.S.ws = w.id; }
   onCatchLedge(x: number, y: number, z: number) { const n = -z; return n > 368 && n < 382 && x > -44 && x < 7 && y > 33 && y < 43; }
 
-  impact(v: number) {
+  /** spare: it clangs, but the bell takes no more harm. */
+  impact(v: number, spare = false) {
     const S = this.S, c = this.cart;
     let n = Math.min(40, v * 8); const rider = this.on.find((p) => p.st === PS.Ride); if (rider) n *= 0.35;
     if (S.up & (1 << Up.Wool)) n *= 0.7;
-    this.addNoise(n, c.x, c.y + 1.7, c.z);
+    this.addNoise(n, c.x, c.y + 1.7, c.z); if (v > 2.5) this.giant.stir(v * 0.5);
     this.emit('impact', { x: c.x, y: c.y + 1.7, z: c.z, v });
     if (v > 3) {
-      this.damage(Math.min(25, (v - 3) * 4) * (rider ? 0.7 : 1)); if (rider && v > 4.4) this.tumble(rider, c.vx * 0.5 + c.right.x * 3, 4, c.vz * 0.5 + c.right.z * 3, 1.6);
+      if (!spare) this.damage(Math.min(25, (v - 3) * 4) * (rider ? 0.7 : 1)); if (rider && v > 4.4) this.tumble(rider, c.vx * 0.5 + c.right.x * 3, 4, c.vz * 0.5 + c.right.z * 3, 1.6);
       if (S.wedge) { S.wedge = false; this.drop(Tool.Wedge, c.x + c.right.x * 1.3, c.y, c.z + c.right.z * 1.3); this.emit('wedgeloose', { x: c.x, y: c.y, z: c.z }); }
     }
     if (ROUTE[this.ri].zone === 0 && c.tags) {
@@ -1008,12 +1045,12 @@ export class Sim implements World {
         if (l.y <= 0) { l.y = 0; if (v > 1) this.impact(3); }
       }
       if (pulling) l.t = 0;
-      if (l.y >= H + 0.12) { l.y = H + 0.12; l.ph = 'hold'; l.t = 0; this.emit('lifttop', { x: c.x, y: c.y, z: c.z }); this.teach('top', 'The brake holds for 20 seconds. Climb up and pull the cart in!'); }
+      if (l.y >= H + 0.12) { l.y = H + 0.12; l.ph = 'hold'; l.t = 0; this.emit('lifttop', { x: c.x, y: c.y, z: c.z }); this.teach('top', `The brake holds for ${this.trouble.L.brake} seconds. Climb up and pull the cart in!`); }
       c.pose(L.e + sx, L.bottom + l.y, -L.n + sz, quatYPR(sx * 0.12, 0, sx * -0.05));
     } else if (l.ph === 'hold') {
       l.t += dt;
       c.pose(L.e + sx * 0.4, L.bottom + l.y, -L.n + sz, quatYPR(sx * 0.05));
-      if (l.t > 20) { l.ph = 'up'; l.t = 0; this.emit('linedrop', { x: c.x, y: c.y, z: c.z }); }
+      if (l.t > this.trouble.L.brake) { l.ph = 'up'; l.t = 0; this.emit('linedrop', { x: c.x, y: c.y, z: c.z }); }
     } else if (l.ph === 'in') {
       l.t += dt / 2.2;
       const k = clamp01(l.t), e = k * k * (3 - 2 * k);
@@ -1029,7 +1066,7 @@ export class Sim implements World {
   // ---------------------------------------------------------------- noise reactions
   private stepNoise(dt: number, sp: (typeof ROUTE)[0]) {
     const cool = this.time - this.react > 25, full = this.noise >= 100;
-    if (this.noise > 0) this.noise = Math.max(0, this.noise - 4 * dt);
+    if (this.noise > 0) this.noise = Math.max(0, this.noise - (this.giant.inEar() ? 2.7 : 4) * dt);
     if (this.noise >= 50 && !this.warned && cool) {
       this.warned = true;
       this.emit('warn', { i: this.S.inCamp >= 0 ? 0 : sp.zone, x: this.cart.x, y: this.cart.y, z: this.cart.z });
@@ -1063,7 +1100,7 @@ export class Sim implements World {
       switch (w.st) {
         case WS.Creep: {
           if (w.t < 0) break;
-          const prey = this.on.filter((p) => (p.st === PS.Grip || p.st === PS.Walk || p.st === PS.Pant) && !this.wolves.some((o) => o !== w && o.target === p.id && o.st > WS.Creep && o.st < WS.Flee))
+          const prey = this.on.filter((p) => (p.st === PS.Grip || p.st === PS.Walk || p.st === PS.Pant || p.st === PS.Carry) && !this.wolves.some((o) => o !== w && o.target === p.id && o.st > WS.Creep && o.st < WS.Flee))
             .sort((a, b) => dist2d(a, w) - (a.st === PS.Grip ? 6 : 0) - dist2d(b, w) + (b.st === PS.Grip ? 6 : 0))[0];
           if (!prey) { w.sp *= 0.9; break; }
           w.target = prey.id;
@@ -1086,8 +1123,8 @@ export class Sim implements World {
         case WS.Leap: {
           const q = this.players[w.target];
           go(q.x, q.z, 8);
-          if (dist2d(q, w) < 1.15 && (q.st === PS.Grip || q.st === PS.Walk || q.st === PS.Pant)) {
-            if (q.st === PS.Grip) q.handle = -1;
+          if (dist2d(q, w) < 1.15 && (q.st === PS.Grip || q.st === PS.Walk || q.st === PS.Pant || q.st === PS.Carry)) {
+            if (q.st === PS.Carry) this.carry.lost(q.id); if (q.st === PS.Grip || q.st === PS.Carry) q.handle = -1;
             q.act = null; q.st = PS.Dragged; q.t = 0; q.dragBy = this.wolves.indexOf(w);
             w.st = WS.Drag; w.t = 0;
             this.S.stats[q.id].bites++;
@@ -1129,7 +1166,7 @@ export class Sim implements World {
       if (Math.abs(l.x) < 1.6 && Math.abs(l.z) < 2.3 && Math.abs(c.y - b.y) < 3 && !c.frozen) {
         const s = l.x > 0 ? -1 : 1;
         c.body.applyImpulseAtPoint({ x: c.right.x * s * 380, y: -500, z: c.right.z * s * 380 }, c.at(-s * 0.9, 1.2, l.z * 0.5), true);
-        this.impact(4.2);
+        this.impact(4.2, ++this.fallHits > 2);
       }
     }
     if (this.boulders.length && this.boulders.every((b) => b.done)) this.boulders = [];
@@ -1188,7 +1225,7 @@ export class Sim implements World {
         if (this.campT > 0.5) S.inCamp = k;
         S.campMask |= 1 << k;
         if (k > S.camp) S.camp = k;
-        if (this.campT > 0.5 && this.healed !== k) { this.healed = k; S.bell = Math.min(100, S.bell + LEVELS[S.level].heal); }
+        if (this.campT > 0.5 && this.healed !== k) { this.healed = k; this.giant.stir(-25); S.bell = Math.min(100, S.bell + LEVELS[S.level].heal); }
         this.noise = 0;
         this.emit('camp', { i: k, v: first ? 1 : 0, x: this.props.camps[k].fx, y: this.props.camps[k].fy, z: this.props.camps[k].fz });
         if (first) this.teach('camp', 'Rest by the fire, or spend bronze scraps at the workbench.');
@@ -1219,6 +1256,7 @@ export class Sim implements World {
       if (hypot(c.x - L.e, c.z + L.n) < 9 && c.y < 30) this.teach('lift', 'Take the pulley from the cart and mount it on the timber frame.');
       if (sp.zone === 2 && sp.s > routeLedge) this.teach('rope', 'A rope from the cart to a stone post stops a fall.');
       if (sp.zone === 3) this.teach('dark', 'Somebody should carry the lantern.');
+      if (sp.zone === 1 && sp.s > 306 && this.trouble.L.pack >= 0 && S.level > 0 && !this.ambush) { this.ambush = true; if (!this.wolves.length && sp.s < 330) this.spawnWolves(); }
       if (sp.zone === 4) this.teach('snow', 'Quiet now. Everybody move slowly.');
     }
   }
@@ -1236,7 +1274,7 @@ export class Sim implements World {
   }
 
   // ---------------------------------------------------------------- the ending
-  private endYaw = 0;
+  private endYaw = 0; private ambush = false;
   private stepEnding(dt: number) {
     const S = this.S, c = this.cart, e = S.end;
     if (e.step === 0) {
@@ -1274,5 +1312,6 @@ export class Sim implements World {
   }
 }
 void GALE;
+const EAR_GAIN = [1.25, 1.7, 2];
 const routeLedge = routeS(-38, 41.6, 380.2);
 void wrapAngle;

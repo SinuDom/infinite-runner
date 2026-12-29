@@ -14,6 +14,9 @@ import { nearestRoute, ROUTE, ROUTE_LENGTH, sampleAt } from '../world/route.ts';
 import type { Terrain } from '../world/terrain.ts';
 import { Builder, M, paintMaterial } from './builder.ts';
 import { CartModel, Rope, ropeMaterial, toolModels } from './cartmodel.ts';
+import { CORNERS, rigPoint } from '../sim/carry.ts';
+import { CarryView } from './carry.ts';
+import { GiantView } from './giant.ts';
 import { Birds, WolfModel } from './critters.ts';
 import { uni } from './env.ts';
 import { Avalanche, Flames, IceCracks, K, Particles, Rocks, Trail, Weather } from './fx.ts';
@@ -30,7 +33,7 @@ export type Surface = 'grass' | 'wood' | 'stone' | 'snow' | 'ice' | 'water' | 'd
 /** Held handles shine in the colour of whoever holds them. */
 const GRIPS = [[1, 0.46, 0.16], [0.16, 0.86, 0.80], [0.80, 0.40, 0.95], [1, 0.80, 0.22]];
 export class Actors {
-  cart: CartModel; porters: Porter[] = []; wolves: WolfModel[] = []; P: Particles; birds: Birds; rocks: Rocks; aval: Avalanche; ice: IceCracks; trail = new Trail(); weather: Weather; flames: Flames; storm: Storm; rolling: Rolling; thief: ThiefBird; gale = 0;
+  cart: CartModel; porters: Porter[] = []; wolves: WolfModel[] = []; P: Particles; birds: Birds; rocks: Rocks; aval: Avalanche; ice: IceCracks; trail = new Trail(); weather: Weather; flames: Flames; storm: Storm; rolling: Rolling; thief: ThiefBird; giant: GiantView; carry: CarryView; gale = 0;
   tools: THREE.Object3D[] = []; private tm: ReturnType<typeof toolModels>; private ropes: { tie: Rope; line: Rope; line2: Rope; bell: Rope; toss: Rope }; private ropeMat: ToonMat; private toss: { a: number; b: THREE.Vector3; t: number } = null;
   private scraps: THREE.Object3D[] = []; private cages: { g: THREE.Object3D; plate: THREE.Object3D; id: number; k: number }[] = []; private rings: THREE.InstancedMesh; private uMarks = { value: 0 }; private ringK: Float32Array; private marks: THREE.Mesh; private fires: { on: number; f: Flames['list'][0] }[] = []; private gate = 0; private pull: THREE.Object3D;
   private lastStep: number[] = [0, 0, 0, 0]; private wheelD = 0; private smoke = 0; private together = 0; private eyes: { p: THREE.Vector3; t: number }[] = []; lantern = V(0, -999, 0); private wake = 0; private bellLift = 0; private prev: THREE.Vector3 = V(1e9); private lx = 0;
@@ -47,6 +50,7 @@ export class Actors {
     for (let i = 0; i < 4; i++) { const p = new Porter(i, sc); p.show(false); this.porters.push(p); } for (let i = 0; i < 5; i++) this.wolves.push(new WolfModel(sc));
     for (const f of stage.built.bigFlames) this.flames.list.push({ p: f.p, s: f.s, on: 1 });
     stage.built.fires.forEach((f) => { const q = { p: f.clone().add(V(0, 0.18, 0)), s: 1.05, on: 0 }; this.flames.list.push(q); const o = { on: 0, f: q }; this.fires.push(o); stage.built.lights.push({ x: f.x, y: f.y + 1.1, z: f.z, r: 12, c: [0.8, 0.47, 0.20], on: () => o.on }); });
+    this.giant = new GiantView(stage, t); this.carry = new CarryView(sc, mat, this.cart); this.carry.build(phys, mat);
     this.statics(sc, mat); this.pull = this.tm.pulley[0];
   }
   private statics(sc: THREE.Object3D, mat: ToonMat) {
@@ -89,6 +93,7 @@ export class Actors {
   /** World point of a player's feet. While gripping it always follows the cart on this screen. */
   place(w: World, p: PlayerDyn) {
     if (p.st === PS.Grip && p.handle >= 0 && p.t > 0.3) { const h = HANDLES[p.handle], q = cartPoint(w.cart, h.x, 0, h.z), f = this.phys.floor(q.x, q.y + 1.1, q.z, 2.6); return V(q.x, f > -900 ? f : q.y, q.z); }
+    if (p.st === PS.Carry && p.t > 0.3 && p.handle >= 0) { const k = CORNERS[p.handle], q = rigPoint(w.rig, k.x, k.z), f = this.phys.floor(q.x, q.y + 1.3, q.z, 4); return V(q.x, f > -900 ? f : q.y, q.z); }
     if (p.st === PS.Ride && p.t > 0.3) { const q = cartPoint(w.cart, SEAT.x, SEAT.y, SEAT.z); return V(q.x, q.y, q.z); }
     return V(p.x, p.y, p.z);
   }
@@ -102,7 +107,8 @@ export class Actors {
     const e = S.end; this.bellLift = e.step >= 3 ? TOWER.hook : S.lift.frame === 3 ? lerp(this.bellLift, S.lift.y, damp(12, dt)) : 0; sc.bell.position.y = 2.44 + this.bellLift; sc.edge.visible = S.tipped; sc.edge.scale.setScalar(1 + 0.012 * Math.sin(time * 5));
     if (e.step >= 3) { const k = e.step >= 4 ? 0.34 * Math.exp(-Math.max(0, e.t - 0.5) * 0.09) * (e.t > 0.5 ? 1 : 0) : this.swing * 0.16; sc.bell.rotation.z = Math.sin((e.step >= 4 ? e.t - 0.5 : time) * 2.6) * k; sc.clapper.rotation.z = -Math.sin((e.step >= 4 ? e.t - 0.5 : time) * 2.6 - 0.6) * k * 1.6; } this.swing = Math.max(0, this.swing - dt * 0.25);
     const active = S.players.filter((p) => p.on), taken = w.players.filter((p) => S.players[p.id]?.on && p.st === PS.Grip).map((p) => p.handle), mine = w.players[me];
-    for (let i = 0; i < 4; i++) { const h = cartPoint(c, HANDLES[i].x, 0.5, HANDLES[i].z), near = mine && dist3d(mine, h) < 9, free = !taken.includes(i) && !S.lift.line && !S.tipped && e.step === 0; const by = free ? undefined : w.players.find((p) => S.players[p.id]?.on && p.st === PS.Grip && p.handle === i); if (by) { const c0 = GRIPS[S.players[by.id].porter]; sc.setGlow(i, by.my > 0.3 ? 0.85 : by.my < -0.3 ? 0.7 : 0.28, V(c0[0], c0[1], c0[2])); } else sc.setGlow(i, free ? (S.runaway ? 0.25 : near ? 1 : 0.45) : 0, S.runaway ? V(1, 0.3, 0.15) : V(1, 0.80, 0.42)); }
+    for (let i = 0; i < 4; i++) { const h = cartPoint(c, HANDLES[i].x, 0.5, HANDLES[i].z), near = mine && dist3d(mine, h) < 9, free = !taken.includes(i) && !S.carry.step && !S.lift.line && !S.tipped && e.step === 0; const by = free ? undefined : w.players.find((p) => S.players[p.id]?.on && p.st === PS.Grip && p.handle === i); if (by) { const c0 = GRIPS[S.players[by.id].porter]; sc.setGlow(i, by.my > 0.3 ? 0.85 : by.my < -0.3 ? 0.7 : 0.28, V(c0[0], c0[1], c0[2])); } else sc.setGlow(i, free ? (S.runaway ? 0.25 : near ? 1 : 0.45) : 0, S.runaway ? V(1, 0.3, 0.15) : V(1, 0.80, 0.42)); }
+    this.giant.update(w, dt, time, cam, S.carry.step ? w.rig.s : route.s, this.P); this.carry.update(w, this.phys, dt, time, cam, this.P);
     // ---------------------------------------------------------------- porters
     this.porters.forEach((q) => { q.act; }); const shown = new Set<number>(); this.drives.length = 0;
     for (const p of w.players) {
@@ -110,16 +116,17 @@ export class Actors {
       const at = this.place(w, p), hold = heldTool(w, p.id), slope = Math.asin(clamp(2 * (c.qy * c.qz - c.qw * c.qx) * -1, -1, 1)) * 57.3;
       const yaw = p.st === PS.Grip ? Math.atan2(-(-2 * (c.qx * c.qz + c.qw * c.qy)), -(-(1 - 2 * (c.qx * c.qx + c.qy * c.qy)))) : p.st === PS.Ride && p.t > 0.3 ? Math.atan2(2 * (c.qx * c.qz + c.qw * c.qy), 1 - 2 * (c.qx * c.qx + c.qy * c.qy)) + Math.PI : p.yaw;
       // Tiny steps in height are smoothed, so stairs do not shake the body.
-      if (p.ground && (p.st === PS.Walk || p.st === PS.Grip) && Math.abs(at.y - this.hy[p.id]) < 0.5) this.hy[p.id] = lerp(this.hy[p.id], at.y, damp(22, dt)); else this.hy[p.id] = at.y; at.y = this.hy[p.id];
+      if (p.ground && (p.st === PS.Walk || p.st === PS.Grip || p.st === PS.Carry) && Math.abs(at.y - this.hy[p.id]) < 0.5) this.hy[p.id] = lerp(this.hy[p.id], at.y, damp(22, dt)); else this.hy[p.id] = at.y; at.y = this.hy[p.id];
       const grip = p.st === PS.Grip, going = grip && Math.abs(p.my) > 0.2, moving = Math.abs(c.speed) > 0.15;
       const d: Drive = { x: at.x, y: at.y, z: at.z, yaw, vx: grip ? c.vx : p.vx, vy: p.vy, vz: grip ? c.vz : p.vz, st: p.st, t: p.t, ground: p.ground, handle: p.handle, mx: p.mx, my: p.my, strain: clamp01(c.strain + (slope > 8 ? 0.25 : 0)), slip: going && !moving ? 0.7 : going && Math.sign(p.my) !== Math.sign(c.speed) ? 1 : 0, brace: (p.b & 4) !== 0, slope, stam: p.stam, hold: hold, floor: (x, z) => this.phys.floor(x, at.y + 0.75, z, 1.6) };
+      if (p.st === PS.Carry && p.handle >= 0) { const e1 = CORNERS[p.handle], a1 = V(Math.sign(e1.x) * 0.6, 0, e1.z).applyMatrix4(this.carry.group.matrixWorld), m1 = rigPoint(w.rig, e1.x, e1.z); d.pole = { h: a1.y - at.y, side: -Math.sign(e1.x), load: w.rig.h, swing: this.carry.swing }; d.yaw = m1.yaw; d.x = at.x + (a1.x - m1.x) * 0.12; d.z = at.z + (a1.z - m1.z) * 0.12; }
       if (grip && p.handle >= 0) { const h = HANDLES[p.handle], a = cartPoint(c, h.x - 0.17, 1.07, h.bar), b = cartPoint(c, h.x + 0.17, 1.07, h.bar); d.hands = [V(a.x, a.y, a.z), V(b.x, b.y, b.z)]; }
       if (!grip && p.id !== me && mine && dist3d(p, mine) < 5) d.look = V(mine.x, mine.y + 1.5, mine.z);
       if (p.st === PS.BellRope) { d.yaw = Math.atan2(at.x - TOWER.e, at.z + TOWER.n); }
       if (p.st === PS.Lost && p.t > 2.4) { m.show(false); shown.delete(info.porter); continue; }
       m.show(Math.hypot(at.x - cam.x, at.y + 1.25 - cam.y, at.z - cam.z) > (p.id === me ? 0.8 : 1.5)); m.update(d, dt, time); this.drives[p.id] = d;
       // Steps: prints, dust and sound.
-      const k = Math.floor(m.phase * 2), spd = hypot(d.vx, d.vz); if (k !== this.lastStep[p.id]) { this.lastStep[p.id] = k; if (p.ground && spd > 0.4 && (p.st === PS.Walk || grip)) { const s = this.surface(at.x, at.y, at.z), sd = k ? 0.12 : -0.12, x = at.x + Math.cos(d.yaw) * sd, z = at.z - Math.sin(d.yaw) * sd; if (s === 'snow' || s === 'grass') this.trail.stamp(x, z, 0.24, s === 'snow' ? 0.9 : -0.55); this.onStep(p.id, at.x, at.y, at.z, s, spd > 4.2); if (spd > 4.2 || s === 'snow') this.P.burst(K.Puff, { x, y: at.y + 0.08, z }, s === 'snow' ? 2 : 1, 0.5, 0.5, [0.08, 0.28], 0.55, this.dust(s), { a: 0.6 }); if (s === 'water') this.P.burst(K.Flake, { x, y: at.y + 0.2, z }, 6, 1.4, 2.2, [0.05, 0.03], 0.5, 0xe8f8ff, { g: 9 }); } }
+      const k = Math.floor(m.phase * 2), spd = hypot(d.vx, d.vz); if (k !== this.lastStep[p.id]) { this.lastStep[p.id] = k; if (p.ground && spd > 0.4 && (p.st === PS.Walk || grip || p.st === PS.Carry)) { const s = this.surface(at.x, at.y, at.z), sd = k ? 0.12 : -0.12, x = at.x + Math.cos(d.yaw) * sd, z = at.z - Math.sin(d.yaw) * sd; if (s === 'snow' || s === 'grass') this.trail.stamp(x, z, 0.24, s === 'snow' ? 0.9 : -0.55); this.onStep(p.id, at.x, at.y, at.z, s, spd > 4.2); if (spd > 4.2 || s === 'snow') this.P.burst(K.Puff, { x, y: at.y + 0.08, z }, s === 'snow' ? 2 : 1, 0.5, 0.5, [0.08, 0.28], 0.55, this.dust(s), { a: 0.6 }); if (s === 'water') this.P.burst(K.Flake, { x, y: at.y + 0.2, z }, 6, 1.4, 2.2, [0.05, 0.03], 0.5, 0xe8f8ff, { g: 9 }); } }
       if (grip && d.slip > 0.6 && Math.random() < dt * 9) { const s = this.surface(at.x, at.y, at.z); this.P.burst(K.Puff, { x: at.x, y: at.y + 0.06, z: at.z }, 1, 0.8, 0.5, [0.09, 0.32], 0.6, this.dust(s), { a: 0.6 }); }
       if (p.st === PS.Tumble && p.ground && spd > 2 && Math.random() < dt * 16) this.P.burst(K.Puff, { x: at.x, y: at.y + 0.1, z: at.z }, 1, 1, 0.9, [0.14, 0.5], 0.7, this.dust(this.surface(at.x, at.y, at.z)), { a: 0.7 });
       if ((p.st === PS.Pant || d.strain > 0.85 && going) && Math.random() < dt * 3) this.P.add(K.Flake, { x: m.headPos.x, y: m.headPos.y + 0.2, z: m.headPos.z }, [(Math.random() - 0.5) * 1.4, 1.5, (Math.random() - 0.5) * 1.4], [0.03, 0.02], 0.5, 0xbfe6f5, { g: 6 });
@@ -197,13 +204,18 @@ export class Actors {
   liftTop(f: number) { return f === 3 ? V(TOWER.e, TOWER.h + 13.0, -TOWER.n) : V(LIFTS[f - 1].e, LIFTS[f - 1].top + 4.62, -LIFTS[f - 1].n); }
 
   /** Forget everything that belonged to the last run. */
-  reset(phys: Phys) { this.phys = phys; this.wake = 0; this.gate = 0; this.bellLift = 0; this.hintR = -1; this.prev.set(1e9, 0, 0); this.eyes.length = 0; this.toss = null; this.swing = 0; this.finale = 0; this.cages.forEach((c) => { c.k = 0; }); this.fires.forEach((f) => { f.on = 0; }); this.ice.k = this.ice.hole = 0; this.rocks.clear(); this.storm.s = -999; this.storm.near = this.storm.inside = 0; uni.uWave.value.w = 0; }
+  reset(phys: Phys) { this.phys = phys; this.wake = 0; this.gate = 0; this.bellLift = 0; this.hintR = -1; this.giant.reset(); this.prev.set(1e9, 0, 0); this.eyes.length = 0; this.toss = null; this.swing = 0; this.finale = 0; this.cages.forEach((c) => { c.k = 0; }); this.fires.forEach((f) => { f.on = 0; }); this.ice.k = this.ice.hole = 0; this.rocks.clear(); this.storm.s = -999; this.storm.near = this.storm.inside = 0; uni.uWave.value.w = 0; }
   event(e: GameEvent, w: World) {
+    this.giant.event(e, w, this.P); this.carry.event(e, w, this.P);
     const S = w.S, por = (id: number) => this.porters[S.players[id]?.porter ?? 0], P = this.P, at = { x: e.x ?? w.cart.x, y: e.y ?? w.cart.y, z: e.z ?? w.cart.z };
     const all = (f: (p: Porter, id: number) => void) => S.players.forEach((q) => q.on && f(this.porters[q.porter], q.id)), dust = (x: number, y: number, z: number) => this.dust(this.surface(x, y, z));
     switch (e.k) {
       case 'shove': por(e.p).play('shove'); break;
       case 'shoved': case 'bonk': por(e.p).play('stagger'); P.burst(K.Star, at, 10, 2.4, 1.6, [0.16, 0.02], 0.6, 0xfff3c0); por(e.p).face(3, 0.6); break;
+      case 'tickle': por(e.p).face(4, 1.2); break;
+      case 'handopen': case 'unseen': all((p) => p.face(4, 1.6)); break;
+      case 'glare': case 'quake': case 'twitch': case 'belldrop': case 'eye': all((p) => p.face(e.k === 'eye' ? 5 : 3, 1.4)); break;
+      case 'loaded': all((p) => p.play('cheer')); break;
       case 'kneel': por(e.p).play('wedge'); break;
       case 'hup': por(e.p).play('heave'); break;
       case 'surge': for (const x of [-0.86, 0.86]) P.burst(K.Puff, cartPoint(w.cart, x, 0.1, 1.3), 3 + e.v, 1.6, 0.9, [0.14, 0.55 + e.v * 0.06], 0.7, dust(at.x, at.y - 1, at.z), { a: 0.7 }); if (e.v > 2) P.burst(K.Star, cartPoint(w.cart, 0, 1.3, 1.4), 3 + e.v * 2, 2.2, 2.2, [0.14, 0.02], 0.7, [0xffd27a, 0xffeeb8], {}, 0.8); break;
