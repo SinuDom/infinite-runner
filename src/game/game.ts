@@ -12,6 +12,7 @@ import { G_CART, G_STATIC, initPhysics } from '../sim/phys.ts';
 import { Sim, type SaveData } from '../sim/sim.ts';
 import { B, PS, type GameEvent, type Input } from '../sim/types.ts';
 import { TOWER } from '../world/layout.ts';
+import { loadFigures } from '../render/figures.ts';
 import { loadTerrain } from '../world/load.ts';
 import { buildProps, type Props } from '../world/props.ts';
 import { nearestRoute, ROUTE, ROUTE_LENGTH } from '../world/route.ts';
@@ -21,7 +22,7 @@ import { Hud } from './hud.ts';
 import { InputDevice } from './input.ts';
 import { Screens } from './screens.ts';
 import { Session } from './session.ts';
-import { loadRun, saveRun, settings } from './settings.ts';
+import { loadRun, saveRun, saveSettings, settings } from './settings.ts';
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const REASONS: Record<string, string> = {
@@ -37,7 +38,7 @@ export class Game {
   }
   static async boot(canvas: HTMLCanvasElement, ui: HTMLElement, progress: (k: number) => void): Promise<Game> {
     const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) throw new Error('WebGL 2 is missing'); const info = probe.getExtension('WEBGL_debug_renderer_info'), gpu = info ? String(probe.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''; probe.getExtension('WEBGL_lose_context')?.loseContext();
-    progress(0.03); const phys = initPhysics(), terrain = await loadTerrain('world.bin?v=' + BUILD, (k) => progress(0.05 + k * 0.5)); await phys; progress(0.6); await wait(16); const props = buildProps(terrain); progress(0.68); await wait(16);
+    progress(0.03); const phys = initPhysics(), terrain = await loadTerrain('world.bin?v=' + BUILD, (k) => progress(0.05 + k * 0.5)); await phys; await loadFigures('porters.bin?v=' + BUILD); progress(0.6); await wait(16); const props = buildProps(terrain); progress(0.68); await wait(16);
     await Promise.race([Promise.all([document.fonts.load('20px Marcellus'), document.fonts.load('600 20px Cabin')]), wait(3000)]);
     const g = new Game(canvas, terrain, props, ui); progress(0.86); await wait(16); g.level = /swiftshader|llvmpipe|software|basic render/i.test(gpu) ? 0 : /intel|mali|adreno|vega \d\b|radeon\(tm\) graphics|uhd|iris/i.test(gpu) && !/arc/i.test(gpu) ? 0 : /rtx|radeon rx|apple m|geforce gtx 1[06]|arc/i.test(gpu) ? 2 : 1; await g.prepare(progress); return g;
   }
@@ -59,14 +60,16 @@ export class Game {
     this.ui.onSettings = () => { this.sound.volumes(settings.music, settings.effects); document.documentElement.style.setProperty('--u', String(settings.ui)); if (settings.quality >= 0) this.stage.pipe.scale = 1; this.quality(); }; this.ui.onSettings();
     this.ui.capture = (f) => { this.input.capture = (c) => { this.input.capture = null; f(c); }; };
     this.input.onLock = (l) => { if (!l && this.playing && !this.ui.open && this.session.S.phase !== 'results' && document.hasFocus()) this.pause(); };
-    this.actors.onStep = (p, x, y, z, s, run) => { void p; this.sound.step(x, y, z, s, run); }; this.actors.onRock = (x, y, z, c) => { this.sound.rock(x, y, z, c); const p = this.session.own; if (Math.hypot(p.x - x, p.z - z) < 14) this.cam.shake(0.35); };
-    document.addEventListener('visibilitychange', () => { const h = document.hidden; this.session?.setPaused(h || (this.session.mode === 'practice' && this.ui.now !== '')); this.sound.hush(h); this.last = performance.now(); this.input.clear(); }); addEventListener('pagehide', () => this.session?.leave());
+    this.actors.onStep = (p, x, y, z, s, run) => { void p; this.sound.step(x, y, z, s, run); }; this.actors.storm.onThunder = (d) => this.sound.thunder(d); this.actors.onRock = (x, y, z, c, bolt) => { if (bolt) this.sound.thunder(0, { x, y, z }); else this.sound.rock(x, y, z, c); const p = this.session.own; if (Math.hypot(p.x - x, p.z - z) < 14) this.cam.shake(0.35); };
+    document.addEventListener('visibilitychange', () => { const h = document.hidden; if (h) this.session?.halt(); this.session?.setPaused(h || (this.session.mode === 'practice' && this.ui.now !== '')); this.sound.hush(h); this.last = performance.now(); this.input.clear(); }); addEventListener('pagehide', () => this.session?.leave());
+    addEventListener('keydown', (e) => { if (this.input.enabled && !e.repeat && /^Digit[1-6]$/.test(e.code) && (e.target as HTMLElement)?.tagName !== 'INPUT') this.digit = +e.code[5] - 1; });
     addEventListener('keydown', (e) => { if (e.code !== 'Escape' || this.input.capture) return; const n = this.ui.now; if (n === 'pause') this.resume(); else if (n === 'settings' || n === 'bench') this.ui.close(); else if (n === '' && this.playing && !this.input.locked) this.pause(); });
   }
+  private digit = -1;
   get playing() { return this.session?.mode !== 'title'; }
   private bind(s: Session) {
     const old = this.session; this.session = s; if (old && old !== s) { old.leave(); if (old.sim !== s.sim) old.sim.dispose(); }
-    this.sim = s.sim; this.actors.reset(s.sim.phys); (this.cam as any).phys = s.sim.phys; this.cam.snap(0); this.hud.reset(); this.finT = -1; this.together = 0; this.light = s.S.best; this.stage.pipe.flash.value = 0; this.hint = -1; this.fadeV = 1; this.fadeGoal = 0; this.stuckSaid = false;
+    if (this.finT >= 0) this.sound.cut(); this.sim = s.sim; this.actors.reset(s.sim.phys); (this.cam as any).phys = s.sim.phys; this.cam.snap(0); this.hud.reset(); this.finT = -1; this.together = 0; this.light = s.S.best; this.stage.pipe.flash.value = 0; this.hint = -1; this.fadeV = 1; this.fadeGoal = 0; this.stuckSaid = false;
     s.onEvent = (e) => this.event(e); s.onNote = (t) => this.hud.tell(t); s.onSave = (d) => saveRun(d, s.mode === 'practice'); s.gripSpot = () => this.actors.place(s.view, s.own); s.onReset = () => { this.actors.reset(s.sim.phys); (this.cam as any).phys = s.sim.phys; this.sim = s.sim; this.hud.reset(); this.cam.snap(0); this.finT = -1; this.light = 0; this.fadeV = 1; if (s.S.phase === 'lobby') this.lobby(); else this.ui.clear(); };
   }
   private fresh = () => new Sim(this.terrain, this.props);
@@ -76,11 +79,11 @@ export class Game {
     this.input.unlock(); this.joining++; const sim = this.fresh(); for (let i = 0; i < 4; i++) sim.join('', i, i); sim.events.length = 0; this.bind(new Session('title', sim, this.props, this.terrain)); this.titleScreen(msg); if (this.last && location.search.includes('room=')) { const q = new URLSearchParams(location.search); q.delete('room'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '')); }
   }
   private titleScreen(msg = '') { this.ui.title({ save: loadRun(), msg, host: () => this.askHost(null), cont: () => this.askHost(loadRun()), join: () => this.askJoin(''), practice: () => { const save = loadRun(true); this.ui.who({ mode: 'practice', save, go: (n, p, _c, fresh) => this.practice(n, p, fresh ? null : save) }); } }); }
-  practice(name: string, porter: number, save: SaveData | null) { const s = new Session('practice', this.fresh(), this.props, this.terrain); s.sim.join(name, porter, 0); s.begin(save ?? undefined); this.bind(s); if (save) this.light = save.best; this.ui.clear(); this.grab(); }
+  practice(name: string, porter: number, save: SaveData | null) { const s = new Session('practice', this.fresh(), this.props, this.terrain); s.sim.join(name, porter, 0); s.sim.S.level = settings.level; s.begin(save ?? undefined); this.bind(s); if (save) this.light = save.best; this.ui.clear(); this.grab(); }
   private hostSave: SaveData | null = null;
   private askHost(save: SaveData | null) { this.hostSave = save; this.ui.who({ mode: 'host', go: (n, p) => void this.host(n, p) }); }
   async host(name: string, porter: number) {
-    this.ui.busy(true, 'Opening the room\u2026'); const s = new Session('host', this.fresh(), this.props, this.terrain); s.sim.join(name, porter, 0);
+    this.ui.busy(true, 'Opening the room\u2026'); const s = new Session('host', this.fresh(), this.props, this.terrain); s.sim.join(name, porter, 0); s.sim.S.level = this.hostSave?.level ?? settings.level;
     try { await s.openRoom(); } catch (e) { s.leave(); s.sim.dispose(); this.ui.busy(false); this.ui.error(REASONS[(e as RoomError).code] ?? REASONS.offline); return; } this.bind(s); this.lobby();
   }
   private askJoin(code: string) { this.ui.who({ mode: 'join', code, go: (n, p, c) => void this.join(c, n, p) }); }
@@ -90,7 +93,7 @@ export class Game {
   }
   private lobby() {
     const s = this.session, link = `${location.origin}${location.pathname}?room=${s.code}`;
-    this.ui.lobby({ host: s.isHost, porter: (i) => s.setPorter(s.me, i), ready: () => s.command({ t: 'ready', v: !s.S.players[s.me].ready }), go: () => { s.begin(this.hostSave ?? undefined); this.hostSave = null; this.ui.clear(); this.grab(); }, copy: async () => { try { await navigator.clipboard.writeText(link); return true; } catch { return false; } }, leave: () => this.toTitle('') });
+    this.ui.lobby({ host: s.isHost, level: (v) => { settings.level = v; saveSettings(); s.command({ t: 'level', v }); }, porter: (i) => s.setPorter(s.me, i), ready: () => s.command({ t: 'ready', v: !s.S.players[s.me].ready }), go: () => { s.begin(this.hostSave ?? undefined); this.hostSave = null; this.ui.clear(); this.grab(); }, copy: async () => { try { await navigator.clipboard.writeText(link); return true; } catch { return false; } }, leave: () => this.toTitle('') });
   }
   private grab() { this.canvas.focus(); if (this.input.device === 'keys') this.input.lock(); }
   pause() {
@@ -98,16 +101,19 @@ export class Game {
     this.ui.pause({ host: s.mode === 'host', practice: s.mode === 'practice', run: s.S.phase === 'run', room: s.roomOpen, code: s.code, resume: () => this.resume(), home: () => { this.resume(); s.command({ t: 'return' }); }, reopen: (b) => { void s.reopen(); b.textContent = 'Room open for 2 minutes'; }, leave: () => this.toTitle('') });
   }
   private resume() { if (this.ui.now === 'pause') this.ui.close(); this.session.setPaused(document.hidden); if (!this.ui.open) this.grab(); }
-  private results() { const s = this.session; this.input.unlock(); if (s.isHost) saveRun(null, s.mode === 'practice'); this.ui.results(s.S, s.me, { host: s.isHost, title: () => this.toTitle(''), again: () => { if (s.mode === 'practice') { const p = s.S.players[0]; this.practice(p.name, p.porter, null); } else s.again(this.fresh()); } }); }
+  private results() { const s = this.session, prac = s.mode === 'practice', lost = s.S.lost; this.input.unlock(); const old = s.isHost && lost ? loadRun(prac) : null; if (s.isHost && !lost) saveRun(null, prac);
+    this.ui.results(s.S, s.me, { host: s.isHost, save: old, retry: () => { const d = { ...old, forge: undefined as number, bell: Math.max(70, old.bell) }; if (prac) { const p = s.S.players[0]; this.practice(p.name, p.porter, d); } else { this.hostSave = d; s.again(this.fresh()); } }, title: () => this.toTitle(''), again: () => { if (s.mode === 'practice') { const p = s.S.players[0]; this.practice(p.name, p.porter, null); } else { this.hostSave = null; const v = s.S.level; s.again(this.fresh()); s.sim.S.level = v; } } }); }
 
   // ---------------------------------------------------------------- events
   private event(e: GameEvent) {
-    const s = this.session, w = s.view, p = s.own; if (s.mode === 'title') return; this.actors.event(e, w); this.sound.event(e, w, s.me); this.hud.event(e, w, s.me, this.input.device === 'pad'); const near = Math.max(0, 1 - Math.hypot(p.x - w.cart.x, p.y - w.cart.y, p.z - w.cart.z) / 26);
+    const s = this.session, w = s.view, p = s.own; if (s.mode === 'title') return; this.actors.event(e, w); this.sound.event(e, w, s.me); this.hud.event(e, w, s.me, this.input.device === 'pad'); const near = Math.max(0, 1 - Math.hypot(p.x - w.cart.x, p.y - w.cart.y, p.z - w.cart.z) / (26 + (e.k === 'impact' ? e.v * 6 : 0)));
     switch (e.k) {
       case 'start': if (this.ui.now === 'lobby') { this.ui.clear(); this.grab(); } this.light = s.S.best; this.cam.snap(); break;
-      case 'impact': if (near > 0) { this.cam.shake(clamp(e.v * 0.12, 0, 0.8) * near); if (e.v > 2.6 && near > 0.3) this.stop = Math.min(0.075, 0.03 + e.v * 0.008); } break;
-      case 'shoved': case 'yelp': case 'thump': if (e.p === s.me) this.cam.shake(0.4); break;
-      case 'break': this.cam.shake(0.9); this.stop = 0.1; break; case 'buried': case 'icebreak': case 'linedrop': this.cam.shake(0.7 * Math.max(0.3, near)); break;
+      case 'impact': if (near > 0) { this.input.rumble(clamp(e.v / 6, 0.15, 1) * near, 80 + e.v * 20); this.cam.bob(e.v * 0.14 * near); this.cam.shake(clamp(e.v * 0.12, 0, 0.8) * near); if (e.v > 2.6 && near > 0.3) this.stop = e.v > 6 ? 0.12 : Math.min(0.075, 0.03 + e.v * 0.008); } break;
+      case 'shoved': if (e.p === s.me) { this.cam.shake(0.45); this.input.rumble(0.7, 160); } else if (e.i === s.me) this.cam.shake(0.25); break; case 'yelp': case 'thump': if (e.p === s.me) { this.cam.shake(0.4); this.cam.bob(0.6); this.input.rumble(0.5, 120); } break;
+      case 'land': if (e.p === s.me) { this.cam.bob(Math.min(1.6, 0.35 * e.v)); this.input.rumble(Math.min(0.6, 0.12 * e.v), 60); } break; case 'grip': if (e.p === s.me) this.cam.bob(0.25); break; case 'bite': if (e.p === s.me) { this.cam.shake(0.5); this.input.rumble(0.8, 200); } break; case 'righted': this.cam.shake(0.4 * near); this.cam.bob(near); break;
+      case 'surge': if (p.st === PS.Grip) { this.cam.push(0.5 + e.v * 0.14); this.cam.bob(0.35); this.input.rumble(0.25 + e.v * 0.08, 90); } break; case 'rollhit': this.cam.shake(0.5 * Math.max(0.3, near)); break; case 'blown': if (e.p === s.me) this.cam.shake(0.5); break;
+      case 'break': this.input.rumble(1, 400); this.cam.shake(0.9); this.stop = 0.1; break; case 'buried': case 'icebreak': case 'linedrop': this.cam.shake(0.7 * Math.max(0.3, near)); break;
       case 'fade': this.fadeV = Math.max(this.fadeV, 0.02); this.fadeGoal = 1; setTimeout(() => { this.fadeGoal = 0; }, 420); break; case 'returned': this.fadeV = 1; this.fadeGoal = 0; this.cam.snap(); break;
       case 'finalring': this.finT = 0; this.input.drop(); break; case 'results': if (this.finT >= 0) this.finT = Math.max(this.finT, 24); this.results(); break;
     }
@@ -117,7 +123,7 @@ export class Game {
   private frame = (now: number) => {
     requestAnimationFrame(this.frame); if (document.hidden) return; const raw = (now - this.last) / 1000; this.last = now; const dt = clamp(raw, 0.001, 0.1); this.time += dt; this.tune(raw);
     this.input.poll(dt); this.menus(dt); const s = this.session, i = this.controls(dt); s.update(dt, i);
-    if (s.closed && this.playing) { this.toTitle(s.closed); return; } if (this.stop > 0) { this.stop -= dt; return; } this.draw(dt); this.render();
+    if (s.closed && this.playing) { this.toTitle(s.closed); return; } this.draw(dt); this.render();
   };
   private menus(dt: number) {
     this.ui.pad = this.input.device === 'pad'; const g = this.input; this.padT -= dt; if (g.device !== 'pad') return; const pad = [...(navigator.getGamepads?.() ?? [])].find((q) => q?.connected && q.mapping === 'standard'); if (!pad) return; const b = (i: number) => pad.buttons[i].pressed, active = this.ui.open && !(this.ui.now === 'lobby' && !this.menuPad); const x = (b(15) || pad.axes[0] > 0.6 ? 1 : 0) - (b(14) || pad.axes[0] < -0.6 ? 1 : 0), y = (b(13) || pad.axes[1] > 0.6 ? 1 : 0) - (b(12) || pad.axes[1] < -0.6 ? 1 : 0), key = `${x},${y},${b(0)},${b(1)}`;
@@ -132,8 +138,9 @@ export class Game {
     const wh = g.held('shout'); if (wh || this.wheel) { const pick = this.hud.openWheel(wh, g.wheelX, g.wheelY); if (this.wheel && !wh && pick >= 0) s.command({ t: 'shout', i: pick }); this.wheel = wh; }
     if (g.take('grip')) s.command({ t: 'grip' }); if (g.let('grip') && settings.holdGrip && p.st === PS.Grip) s.command({ t: 'grip' });
     if (g.take('interact')) { const a = this.hud.action; if (a?.id === 'bench') { g.unlock(); g.clear(); this.ui.bench(() => s.S, (i) => s.command({ t: 'buy', i }), () => { if (!this.ui.open) this.grab(); }); return none; } s.command({ t: 'interact' }); }
-    if (g.take('use')) s.command({ t: 'use' }); if (g.take('shove')) s.command({ t: 'shove' }); if (g.take('stow')) s.command({ t: 'stow' }); if (g.take('jump')) { this.jumpT = 0.13; if (p.st === PS.Hang) s.command({ t: 'jump' }); } this.jumpT -= dt;
-    if (g.take('ping')) { const c = this.stage.camera, d = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), h = s.sim.phys.cast(c.position.x + d.x * 2, c.position.y + d.y * 2, c.position.z + d.z * 2, d.x, d.y, d.z, 140, G_STATIC | G_CART); if (h) s.command({ t: 'ping', x: h.x, y: h.y, z: h.z }); }
+    if (g.take('use')) s.command({ t: 'use' }); if (g.take('shove')) s.command({ t: 'shove' }); if (g.take('stow')) s.command({ t: 'stow' }); if (g.take('jump')) { this.jumpT = 0.13; if (p.st === PS.Grip) s.command({ t: 'heave' }); if (p.st === PS.Hang) s.command({ t: 'jump' }); } this.jumpT -= dt;
+    if (g.take('ping')) { const c = this.stage.camera, d = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), h = s.sim.phys.cast(c.position.x + d.x * 2, c.position.y + d.y * 2, c.position.z + d.z * 2, d.x, d.y, d.z, 140, G_STATIC | G_CART); if (!h) this.hud.tell('Too far away to point at.'); else s.command({ t: 'ping', x: h.x, y: h.y, z: h.z }); }
+    if (this.digit >= 0) { s.command({ t: 'shout', i: this.digit }); this.digit = -1; }
     if (g.held('home') && s.S.phase === 'run') { this.homeT += dt; if (this.homeT > 1.2) { this.homeT = -3; s.command({ t: 'return' }); } } else this.homeT = Math.max(0, this.homeT - dt * 4);
     let b = 0; if (g.held('run')) b |= B.Run; if (this.jumpT > 0) b |= B.Jump; if (g.held('brace')) b |= B.Brace; if (g.held('interact')) b |= B.Interact; if (g.held('use')) b |= B.Use; const m = Math.max(1, Math.hypot(g.mx, g.my)); return { mx: g.mx / m, my: g.my / m, yaw: this.cam.yaw, b };
   }
@@ -143,11 +150,11 @@ export class Game {
     const fy = 2 * (c.qy * c.qz - c.qw * c.qx), slope = Math.asin(clamp(-fy, -1, 1)) * 57.3; this.slopeA = lerp(this.slopeA, slope, damp(6, dt));
     this.finT = S.end.step === 4 ? Math.max(this.finT, 0) + dt : S.end.step === 5 ? Math.max(this.finT, 24) + dt : this.finT >= 0 && this.finT < 1 ? this.finT + dt : -1; if (S.end.step === 4 && S.end.t > this.finT + 0.6) this.finT = S.end.t; if (!this.playing) this.cam.title(t, dt); else if (this.finT >= 0) this.cam.finale(this.finT, TOWER.hook); else { this.cam.update(w, me, at, this.wheel ? 0 : this.input.lookX, this.wheel ? 0 : this.input.lookY, dt, t, this.together); }
     // Morning at the foundry, night in the snow, sunrise at the top.
-    this.light = lerp(this.light, S.best, damp(0.6, dt)); setMood(this.finT >= 0 ? ROUTE_LENGTH + 50 : this.light); const cave = this.terrain.ceiling(cam.position.x, cam.position.z), inCave = cave > cam.position.y && cam.position.y > cave - 40 && cave < 200 ? 1 : 0; const f = this.cam.focus; this.focus.copy(f); uni.uFocus.value.set(at.x, at.y + 0.9, at.z, lerp(uni.uFocus.value.w, inCave, damp(2.2, dt))); this.stage.pipe.focusBlur.value = lerp(this.stage.pipe.focusBlur.value, this.playing ? 0 : 0.7, damp(3, dt));
-    this.stage.pipe.flash.value = this.finT > 0.5 ? Math.max(0, 0.55 * Math.exp(-(this.finT - 0.5) * 3.2)) : 0; this.actors.update(w, me, dt, t, cam.position); this.actors.trail.update(this.stage.gl, this.finT > 5 ? cam.position.x : at.x, this.finT > 5 ? cam.position.z : at.z);
+    this.light = lerp(this.light, S.best, damp(0.6, dt)); setMood(this.finT >= 0 ? ROUTE_LENGTH + 50 : this.light); if (this.playing && this.finT < 0) this.actors.storm.light(); if (this.actors.gale > 0.3 || this.actors.storm.inside > 0.4 || (S.aval && this.playing)) this.cam.rumble(Math.max(S.aval ? 0.5 * clamp((w.time - S.aval.t0) / 4, 0, 1) * clamp((S.aval.t0 + 12 - w.time) / 2, 0, 1) : 0, this.actors.gale * 0.42, this.actors.storm.inside * 0.22)); const cave = this.terrain.ceiling(cam.position.x, cam.position.z), inCave = cave > cam.position.y && cam.position.y > cave - 40 && cave < 200 ? 1 : 0; const f = this.cam.focus; this.focus.copy(f); uni.uFocus.value.set(at.x, at.y + 0.9, at.z, lerp(uni.uFocus.value.w, inCave, damp(2.2, dt))); this.stage.pipe.focusBlur.value = lerp(this.stage.pipe.focusBlur.value, this.playing ? 0 : 0.7, damp(3, dt));
+    this.stage.pipe.flash.value = this.finT > 0.5 ? Math.max(0, 0.55 * Math.exp(-(this.finT - 0.5) * 3.2)) : 0; this.stop -= dt; this.actors.update(w, me, this.stop > 0 ? dt * 0.06 : dt, t, cam.position); this.actors.trail.update(this.stage.gl, this.finT > 5 ? cam.position.x : at.x, this.finT > 5 ? cam.position.z : at.z);
     this.hint = nearestRoute(this.playing ? at.x : 0, at.y, at.z, this.hint, 120); const zone = ROUTE[this.hint].zone; if (S.stuck && !this.stuckSaid) { this.stuckSaid = true; this.hud.say(`Stuck? Hold ${this.hud.key('home', this.input.device === 'pad')} to return to the last waystone.`); }
-    this.hud.update(w, me, cam, dt, t, { pad: this.input.device === 'pad', paused: this.ui.now === 'pause', waiting: s.waiting, mine: at, zone, slope: Math.abs(this.slopeA), playing: this.playing && this.ui.now !== 'results' }); this.ui.lobbyUpdate(S, me, s.isHost, s.code);
-    const surf = this.actors.surface(c.x, c.y + 0.1, c.z); this.sound.update(w, me, cam, dt, t, { surface: surf, gust: this.actors.gust, zone: this.playing ? zone : 0, slope: this.slopeA, together: this.together, title: !this.playing || S.phase === 'lobby', at });
+    this.hud.update(w, me, cam, dt, t, { pad: this.input.device === 'pad', paused: this.ui.now === 'pause' || this.ui.now === 'bench' || this.wheel, waiting: s.waiting, mine: at, zone, slope: Math.abs(this.slopeA), playing: this.playing && this.ui.now !== 'results', lead: s.lead, s: ROUTE[nearestRoute(c.x, c.y, c.z, -1)].s }); this.ui.lobbyUpdate(S, me, s.isHost, s.code);
+    const surf = this.actors.surface(c.x, c.y + 0.1, c.z); this.sound.update(w, me, cam, dt, t, { surface: surf, gust: this.actors.gust, zone: this.playing ? zone : 0, slope: this.slopeA, together: this.together, title: !this.playing || S.phase === 'lobby', at, storm: this.actors.storm.near, inside: this.actors.storm.inside, gale: this.actors.gale, roll: this.actors.rolling.near, rollAt: this.actors.rolling.pos, lead: s.lead });
   }
   private render() { this.stage.render(this.focus); }
   /** Keep the frame rate: first a little less resolution, then a lower level. */

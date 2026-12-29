@@ -69,6 +69,7 @@ export function toolModels(mat: ToonMat) {
 
 export class CartModel {
   group = new THREE.Group(); body = new THREE.Group(); wheels: THREE.Group[] = []; bell = new THREE.Group(); clapper: THREE.Mesh; handles: THREE.Mesh[] = []; edge: THREE.Mesh;
+  loose = -1; clap = 0; private lk = 0;
   hp = { value: 1 }; bellMat: ToonMat; private ups: THREE.Object3D[][] = [[], [], [], [], [], []];
   roll = 0; sway = V(); private sv = V(); private last = V(); private lv = V(); private glow: ToonMat[] = [];
   constructor(scene: THREE.Object3D, mat: ToonMat) {
@@ -127,13 +128,13 @@ export class CartModel {
   hit(v: number, dx: number, dz: number) { this.sv.x += dz * v * 0.5; this.sv.z -= dx * v * 0.5; (this.bellMat.uniforms as any).uHit.value = Math.min(1, v * 0.3); }
   update(c: { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number; vx: number; vy: number; vz: number; speed: number; steer: number }, up: number, bell: number, dt: number, time: number) {
     const g = this.group; g.position.set(c.x, c.y, c.z); g.quaternion.set(c.qx, c.qy, c.qz, c.qw);
-    this.roll -= (c.speed / 0.45) * dt; this.wheels.forEach((w, i) => { w.rotation.set(this.roll, i < 2 ? -c.steer * 0.22 : 0, 0, 'YXZ'); });
+    this.roll -= (c.speed / 0.45) * dt; this.wheels.forEach((w, i) => { w.rotation.set(this.roll, (i < 2 ? -c.steer * 0.22 : 0) + (i === this.loose ? Math.sin(this.roll * 0.5) * 0.10 : 0), i === this.loose ? (i % 2 ? -1 : 1) * 0.10 + Math.sin(this.roll) * 0.20 : 0, 'YXZ'); w.position.x = (i % 2 ? 0.86 : -0.86) + (i === this.loose ? (i % 2 ? 0.09 : -0.09) : 0); }); this.lk = lerp(this.lk, this.loose >= 0 ? 1 : 0, damp(6, dt)); this.body.rotation.z = this.lk * ((this.loose % 2 ? -1 : 1) * 0.022 + Math.sin(this.roll) * 0.03 * Math.min(1, Math.abs(c.speed)));
     this.ups.forEach((o, i) => o.forEach((m) => { m.visible = (up >> i & 1) === 1; }));
     this.hp.value = lerp(this.hp.value, clamp01(bell / 100), damp(3, dt));
     // The bell sways a little when the cart speeds up, brakes or bumps.
     const inv = g.quaternion.clone().invert(), v = V(c.vx, c.vy, c.vz).applyQuaternion(inv), a = v.clone().sub(this.lv).divideScalar(Math.max(dt, 1 / 120)).clampLength(0, 14); this.lv.copy(v);
     this.sv.x += (a.z * 0.10 - this.sway.x * 46 - this.sv.x * 1.6) * dt; this.sv.z += (-a.x * 0.10 - this.sway.z * 46 - this.sv.z * 1.6) * dt; this.sway.addScaledVector(this.sv, dt).clampLength(0, 0.16);
-    this.bell.rotation.set(this.sway.x, 0, this.sway.z); this.clapper.rotation.set(-this.sway.x * 2.2, 0, -this.sway.z * 2.2);
+    this.bell.rotation.set(this.sway.x, 0, this.sway.z); this.clapper.rotation.set(-this.sway.x * 2.2, 0, -this.sway.z * 2.2 + Math.sin(time * 5.0) * 0.42 * this.clap);
     const u = this.bellMat.uniforms as any; u.uHit.value *= Math.exp(-5 * dt); void time;
     g.updateMatrixWorld(true);
   }

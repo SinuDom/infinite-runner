@@ -53,7 +53,7 @@ export const newer = (a: number, b: number) => ((a - b) & 65535) < 32768 && a !=
 export function stateKeys(S: Shared): Record<string, string> {
   const out: Record<string, string> = {};
   for (const k of Object.keys(S) as (keyof Shared)[]) {
-    let v: any = S[k]; if (k === 'time') v = Math.floor(S.time); else if (k === 'best') v = Math.floor(S.best); else if (k === 'stats') v = S.stats.map((q) => ({ ...q, push: Math.floor(q.push / 5) * 5 })); else if (k === 'returning') v = S.returning > 0 ? 1 : 0; else if (k === 'tools') v = S.tools.map((t) => ({ ...t, t: Math.floor(t.t / 5) * 5 }));
+    let v: any = S[k]; if (k === 'time') v = Math.floor(S.time); else if (k === 'best') v = Math.floor(S.best); else if (k === 'stats') v = S.stats.map((q) => ({ ...q, push: Math.floor(q.push / 5) * 5 })); else if (k === 'storm') v = Math.round(S.storm * 2) / 2; else if (k === 'thief' && S.thief) { const { ...b } = S.thief; if (b.st === 0) { b.tx = Math.round(b.tx * 2) / 2; b.tz = Math.round(b.tz * 2) / 2; b.ty = Math.round(b.ty * 2) / 2; } v = b; } else if (k === 'returning') v = S.returning > 0 ? 1 : 0; else if (k === 'tools') v = S.tools.map((t) => ({ ...t, t: Math.floor(t.t / 5) * 5 }));
     out[k] = JSON.stringify(v, (_, q) => (typeof q === 'number' && !Number.isInteger(q) ? Math.round(q * 100) / 100 : q));
   }
   return out;

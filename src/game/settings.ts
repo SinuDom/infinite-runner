@@ -3,7 +3,7 @@ export type ActionId = 'fwd' | 'back' | 'left' | 'right' | 'jump' | 'run' | 'gri
 export const ACTIONS: { id: ActionId; name: string; keys: string[]; pad: string }[] = [
   { id: 'fwd', name: 'Forward', keys: ['KeyW', 'ArrowUp'], pad: 'Left stick' }, { id: 'back', name: 'Back', keys: ['KeyS', 'ArrowDown'], pad: 'Left stick' },
   { id: 'left', name: 'Left', keys: ['KeyA', 'ArrowLeft'], pad: 'Left stick' }, { id: 'right', name: 'Right', keys: ['KeyD', 'ArrowRight'], pad: 'Left stick' },
-  { id: 'jump', name: 'Jump, climb up', keys: ['Space'], pad: 'A' }, { id: 'run', name: 'Run', keys: ['ShiftLeft', 'ShiftRight'], pad: 'L3' },
+  { id: 'jump', name: 'Jump, climb up, heave', keys: ['Space'], pad: 'A' }, { id: 'run', name: 'Run', keys: ['ShiftLeft', 'ShiftRight'], pad: 'L3' },
   { id: 'grip', name: 'Grip or release', keys: ['KeyE'], pad: 'X' }, { id: 'interact', name: 'Interact, tools', keys: ['KeyF'], pad: 'Y' },
   { id: 'brace', name: 'Brace', keys: ['Mouse2'], pad: 'LT' }, { id: 'use', name: 'Use or throw tool', keys: ['Mouse0'], pad: 'RT' },
   { id: 'shove', name: 'Shove', keys: ['KeyQ'], pad: 'B' }, { id: 'shout', name: 'Shout wheel (hold)', keys: ['KeyC'], pad: 'LB' },
@@ -12,9 +12,9 @@ export const ACTIONS: { id: ActionId; name: string; keys: string[]; pad: string 
 ];
 export interface Settings {
   mouse: number; stick: number; invert: boolean; shake: number; music: number; effects: number; quality: number; auto: boolean; ui: number; marks: boolean; holdGrip: boolean; follow: boolean;
-  keys: Record<string, string[]>; name: string; porter: number; touched: boolean;
+  keys: Record<string, string[]>; name: string; porter: number; touched: boolean; level: number; rumble: boolean;
 }
-const DEF: Settings = { mouse: 1, stick: 1, invert: false, shake: 1, music: 0.8, effects: 0.9, quality: -1, auto: true, ui: 1, marks: false, holdGrip: false, follow: true, keys: {}, name: '', porter: 0, touched: false };
+const DEF: Settings = { mouse: 1, stick: 1, invert: false, shake: 1, music: 0.8, effects: 0.9, quality: -1, auto: true, ui: 1, marks: false, holdGrip: false, follow: true, keys: {}, name: '', porter: 0, touched: false, level: 1, rumble: true };
 const KEY = 'carry-the-bell.settings', SAVE = 'carry-the-bell.save';
 const read = (k: string) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
 const write = (k: string, v: any) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };

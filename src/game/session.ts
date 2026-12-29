@@ -9,16 +9,17 @@ import { newer, packFrame, packInput, stateKeys, unpackFrame, unpackInput, type 
 import { RtcLink, type Link } from '../net/rtc.ts';
 import { room, RoomError } from '../net/signal.ts';
 import { RAPIER } from '../sim/phys.ts';
-import { findHandle } from '../sim/actions.ts';
+import { findHandle, ropeLength } from '../sim/actions.ts';
 import { newMob, type Mob } from '../sim/mover.ts';
-import { Sim, type SaveData } from '../sim/sim.ts';
-import { PS, TICK, type Cmd, type GameEvent, type Input, type Shared } from '../sim/types.ts';
+import { Sim, windOn, type SaveData } from '../sim/sim.ts';
+import { B, PS, TICK, Tool, type Cmd, type GameEvent, type Input, type Shared } from '../sim/types.ts';
 import type { Props } from '../world/props.ts';
+import { nearestRoute } from '../world/route.ts';
 import type { Terrain } from '../world/terrain.ts';
 import { capture, View, type Frame } from './view.ts';
 
 export type Mode = 'title' | 'practice' | 'host' | 'guest';
-interface Peer { link: Link; id: number; sent: Record<string, string>; seq: number; ack: number; full: number; token: string; born: number }
+interface Peer { link: Link; id: number; sent: Record<string, string>; seq: number; ack: number; full: number; token: string; born: number; heard: number }
 const rid = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => (b % 36).toString(36)).join('') + Date.now().toString(36);
 const token = () => { let t = ''; try { t = sessionStorage.getItem('carry-the-bell.token') ?? ''; if (!t) { t = rid(); sessionStorage.setItem('carry-the-bell.token', t); } } catch { t ||= rid(); } return t; };
 const now = () => performance.now() / 1000;
@@ -33,6 +34,8 @@ export class Session {
   }
   get S(): Shared { return this.view.S; }
   get own() { return this.view.players[this.me]; }
+  /** How far ahead of the picture an order from here takes effect, so guests hit the beat too. */
+  get lead() { return this.mode === 'guest' ? this.delay + this.stats.rtt : 0; }
   get isHost() { return this.mode === 'host' || this.mode === 'practice'; }
 
   // ---------------------------------------------------------------- orders
@@ -44,11 +47,15 @@ export class Session {
       // Show the own gesture at once, the echo from the host is skipped.
       if (c.t === 'shout' && now() - this.lastShout > 1) { this.lastShout = now(); this.local({ k: 'shout', p: this.me, i: c.i, x: p.x, y: p.y + 1.6, z: p.z }); }
       if (c.t === 'ping') this.local({ k: 'ping', p: this.me, x: c.x, y: c.y, z: c.z });
+      if (c.t === 'grip' && this.guess?.st === PS.Grip) this.local({ k: 'grip', p: this.me, i: this.guess.handle, x: p.x, y: p.y, z: p.z });
+      if (c.t === 'heave' && p.st === PS.Grip) this.local({ k: 'hup', p: this.me, x: p.x, y: p.y + 1.2, z: p.z });
       if (c.t === 'shove' && p.st === PS.Walk) this.local({ k: 'shove', p: this.me, x: p.x, y: p.y, z: p.z });
     } else this.sim.command(this.me, c);
   }
   private lastShout = -9;
-  private local(e: GameEvent) { this.echo.push(e.k); setTimeout(() => { const i = this.echo.indexOf(e.k); if (i >= 0) this.echo.splice(i, 1); }, 1200); this.onEvent(e); }
+  private local(e: GameEvent) { this.echo.push(e.k); setTimeout(() => { const i = this.echo.indexOf(e.k); if (i >= 0) this.echo.splice(i, 1); }, 1200); this.tellEvent(e); }
+  /** One bad event must not swallow the ones behind it. */
+  private tellEvent(e: GameEvent) { try { this.onEvent(e); } catch (x) { console.error(x); } }
 
   // ---------------------------------------------------------------- one picture
   update(dt: number, input: Input) {
@@ -58,9 +65,9 @@ export class Session {
       const me = this.sim.players[this.me]; if (this.mode !== 'title') me.input = input;
       this.acc = Math.min(this.acc + dt, 0.1);
       while (this.acc >= TICK) {
-        this.acc -= TICK; for (const p of this.peers) { const q = this.sim.players[p.id]; if (this.inputs[p.id]) q.input = this.inputs[p.id]; }
+        this.acc -= TICK; for (const p of this.peers) { const q = this.sim.players[p.id]; const i = this.inputs[p.id]; if (i) { if (now() - p.heard > 0.4) i.mx = i.my = i.b = 0; q.input = i; } }
         this.sim.step(); this.a = this.b; this.b = capture(this.sim);
-        const ev = this.sim.events.splice(0); if (ev.length) { for (const e of ev) this.onEvent(e); if (this.peers.length) this.outbox.push(...ev); }
+        const ev = this.sim.events.splice(0); if (ev.length) { if (this.peers.length) this.outbox.push(...ev); for (const e of ev) this.tellEvent(e); }
       }
     }
     this.view.S = this.sim.S; this.view.blend(this.a, this.b, clamp(this.acc / TICK, 0, 1)); this.hostSend(dt);
@@ -95,7 +102,7 @@ export class Session {
     const tok = String(m.token ?? '').slice(0, 40); const twin = this.peers.find((p) => p.token === tok); if (twin) { twin.link.close(); this.drop(twin); }
     const keep = this.kept.get(tok), want = keep !== undefined && !this.S.players[keep].on ? keep : -1; if (this.S.players.every((p) => p.on)) return no('full');
     const name = cleanName(m.name) || 'Porter', porter = clamp(Math.floor(+m.porter) || 0, 0, 3), id = this.sim.join(name, porter, want); if (id < 0) return no('full');
-    this.kept.set(tok, id); const p: Peer = { link: l, id, sent: stateKeys(this.sim.S), seq: -1, ack: 0, full: 0, token: tok, born: now() }; this.peers.push(p); this.inputs[id] = { mx: 0, my: 0, yaw: 0, b: 0 };
+    this.kept.set(tok, id); const p: Peer = { link: l, id, sent: stateKeys(this.sim.S), seq: -1, ack: 0, full: 0, token: tok, born: now(), heard: now() }; this.peers.push(p); this.inputs[id] = { mx: 0, my: 0, yaw: 0, b: 0 };
     l.onMsg = (q) => this.hostMsg(p, q); l.onFast = (b) => this.hostFast(p, b); l.onClose = () => this.drop(p);
     l.send({ k: 'welcome', id, S: this.sim.S, token: tok, time: this.sim.time } satisfies Msg); if (this.paused) l.send({ k: 'wait', on: true });
     if (this.S.players.every((q) => q.on)) void this.shut();
@@ -109,8 +116,8 @@ export class Session {
     else if (m.k === 'porter' && this.S.phase === 'lobby') this.setPorter(p.id, m.porter);
     else if (m.k === 'ping') p.link.send({ k: 'pong', t: m.t }); else if (m.k === 'bye') { p.link.close(); this.drop(p); }
   }
-  private hostFast(p: Peer, b: ArrayBuffer) { const m = unpackInput(b); if (!m || (p.seq >= 0 && !newer(m.seq, p.seq))) return; p.seq = p.ack = m.seq; this.inputs[p.id] = { mx: clamp(m.i.mx, -1, 1), my: clamp(m.i.my, -1, 1), yaw: m.i.yaw, b: m.i.b & 31 }; this.sim.players[p.id].claim = m.p ? { ...m.p, age: 0 } : null; }
-  setPorter(id: number, porter: number) { if (this.mode === 'guest') { this.link?.send({ k: 'porter', porter }); return; } const P = this.sim.S.players; if (!(porter >= 0 && porter < 4) || P.some((q) => q.on && q.porter === porter)) return; P[id].porter = porter; }
+  private hostFast(p: Peer, b: ArrayBuffer) { const m = unpackInput(b); if (!m || (p.seq >= 0 && !newer(m.seq, p.seq))) return; p.seq = p.ack = m.seq; p.heard = now(); this.inputs[p.id] = { mx: clamp(m.i.mx, -1, 1), my: clamp(m.i.my, -1, 1), yaw: m.i.yaw, b: m.i.b & 31 }; this.sim.players[p.id].claim = m.p ? { ...m.p, age: 0 } : null; }
+  setPorter(id: number, porter: number) { if (this.mode === 'guest') { this.link?.send({ k: 'porter', porter }); return; } const P = this.sim.S.players; if (!Number.isInteger(porter) || !(porter >= 0 && porter < 4) || P.some((q) => q.on && q.porter === porter)) return; P[id].porter = porter; }
   private hostSend(dt: number) {
     if (this.mode !== 'host') return; this.fastT += dt; this.slowT += dt;
     if (now() - this.beat > 240 && this.key) { this.beat = now(); void room.open(this.code, this.key, this.roomOpen).catch(() => {}); }
@@ -176,23 +183,33 @@ export class Session {
     if (t - this.pingT > 1) { this.pingT = t; this.link.send({ k: 'ping', t }); }
     const rt = t - this.off - this.delay; let i = this.buf.length - 1; while (i > 0 && this.buf[i].c > rt) i--; const A = this.buf[i], Z = this.buf[Math.min(i + 1, this.buf.length - 1)]; let k = A === Z ? 0 : (rt - A.c) / (Z.c - A.c);
     if (A === Z && i > 0 && !this.waiting) { const Y = this.buf[i - 1], g = A.c - Y.c; k = clamp((rt - Y.c) / g, 0, 1 + 0.12 / g); this.view.blend(Y.f, A.f, k); } else this.view.blend(A.f, Z.f, clamp(k, 0, 1));
-    while (this.queue.length && (this.queue[0].t <= rt || t - this.queue[0].at > 0.5)) { const e = this.queue.shift().e; this.onEvent(e); if (e.p === this.me && ['shoved', 'tumble', 'bonk', 'spawn', 'yelp'].includes(e.k)) this.guess = null; }
+    while (this.queue.length && (this.queue[0].t <= rt || t - this.queue[0].at > 0.5)) { const q = this.queue.shift(), e = q.e; if (t - q.at > 1.5 && !LASTING.has(e.k)) continue; this.tellEvent(e); if (e.k === 'shoved' && e.p === this.me && Array.isArray(e.a)) this.knock = { x: +e.a[0] || 0, z: +e.a[1] || 0, t: 0.3 }; if (e.p === this.me && ['shoved', 'tumble', 'bonk', 'spawn', 'yelp'].includes(e.k)) this.guess = null; }
     // Clocks run on between messages.
     const S = this.view.S; if (!this.waiting) { if (S.phase === 'run') S.time += dt; if (S.end.step > 0) S.end.t += dt; }
     // The cart stands in the way here too.
     if (this.kin) this.kinematic(this.sim.cart.body);
-    const p = this.view.players[this.me], real = this.buf[this.buf.length - 1].f.players[this.me], st = real.st; if (this.guess && (t - this.guess.t > 0.7 || (st === this.guess.st && t - this.guess.t > 0.1) || (st !== PS.Walk && st !== PS.Grip))) this.guess = null;
+    const p = this.view.players[this.me], real = this.buf[this.buf.length - 1].f.players[this.me], st = real.st; if (this.guess && (t - this.guess.t > 0.7 || (st === this.guess.st && p.st === this.guess.st && t - this.guess.t > 0.1) || (st !== PS.Walk && st !== PS.Grip))) this.guess = null;
     const mode = this.guess ? this.guess.st : st, free = mode === PS.Walk && !this.waiting; const before = this.prevOwn.clone();
     if (free) {
       if (!this.wasFree) { const sx = before.x, sy = before.y, sz = before.z; const from = p; const x = this.prevOwn.lengthSq() ? sx : from.x, y = this.prevOwn.lengthSq() ? sy : from.y, z = this.prevOwn.lengthSq() ? sz : from.z; const far = dist3d({ x, y, z }, real) > 2.5; const q = far ? real : { x, y: Math.max(y, real.y), z }; this.mob = newMob(q.x, q.y, q.z); this.mob.yaw = p.yaw; this.mob.ground = real.ground; this.hist.length = 0; this.shift.set(0, 0, 0); this.accG = 0; this.bad = 0; }
       this.accG = Math.min(this.accG + dt, 0.1); if (this.runlock && p.stam > 25) this.runlock = false; if (p.stam <= 1) this.runlock = true;
-      while (this.accG >= TICK) { this.accG -= TICK; const ice = hypot(this.mob.x - 51, this.mob.z + 647) < 21.5 && Math.abs(this.mob.y - 106) < 1 ? 0.8 : 1; this.sim.players[this.me].mover.step(this.mob, input, TICK, !this.runlock && p.stam > 0, ice); this.last2.set(this.last1.x, this.last1.y, this.last1.z); this.last1.set(this.mob.x, this.mob.y, this.mob.z); }
+      while (this.accG >= TICK) { this.accG -= TICK; const ice = hypot(this.mob.x - 51, this.mob.z + 647) < 21.5 && Math.abs(this.mob.y - 106) < 1 ? 0.8 : 1; this.stepOwn(input, ice, !this.runlock && p.stam > 0); this.last2.set(this.last1.x, this.last1.y, this.last1.z); this.last1.set(this.mob.x, this.mob.y, this.mob.z); }
       if (!this.wasFree || this.last1.distanceTo(this.last2) > 1.5) this.last2.copy(this.last1.set(this.mob.x, this.mob.y, this.mob.z)); this.shift.multiplyScalar(1 - damp(9, dt)); const m = this.accG / TICK, o = this.mob;
       p.x = lerp(this.last2.x, this.last1.x, m) + this.shift.x; p.y = lerp(this.last2.y, this.last1.y, m) + this.shift.y; p.z = lerp(this.last2.z, this.last1.z, m) + this.shift.z; p.yaw = o.yaw; p.vx = o.vx; p.vy = o.vy; p.vz = o.vz; p.ground = o.ground; p.st = PS.Walk; if (st !== PS.Walk) p.t = t - (this.guess?.t ?? t); p.handle = -1; p.mx = input.mx; p.my = input.my; p.b = input.b;
     } else { if (this.guess?.st === PS.Grip) { p.st = PS.Grip; p.handle = this.guess.handle; p.t = t - this.guess.t; p.x = this.prevOwn.x; p.y = this.prevOwn.y; p.z = this.prevOwn.z; } if (p.st === PS.Grip) { p.mx = input.mx; p.my = input.my; p.b = input.b; } if (this.wasFree) this.shift.set(before.x - p.x, before.y - p.y, before.z - p.z); this.shift.multiplyScalar(1 - damp(10, dt)); if (p.st !== PS.Grip && this.shift.length() < 6) { p.x += this.shift.x; p.y += this.shift.y; p.z += this.shift.z; } }
     this.prevOwn.set(p.x, p.y, p.z); if (p.st === PS.Grip) { const h = this.gripSpot?.(); if (h) this.prevOwn.copy(h); } this.wasFree = free;
     this.inT += dt; if (this.inT >= 1 / 30 && !this.waiting) { this.inT = Math.min(this.inT - 1 / 30, 1 / 30); const q = ++this.seqIn & 65535; this.link.fast(packInput(q, input, free ? this.mob : null)); if (free) { this.hist.push({ q, x: this.mob.x, y: this.mob.y, z: this.mob.z }); if (this.hist.length > 90) this.hist.shift(); } }
   }
+  private knock = { x: 0, z: 0, t: 0 };
+  /** One step of the own porter, with the same pushes and brakes the host applies. */
+  private stepOwn(input: Input, ice: number, run: boolean) {
+    const m = this.mob, v = this.view, S = v.S, mover = this.sim.players[this.me].mover, w = windOn(S, v.time, m, input.b, Math.max(0, nearestRoute(v.cart.x, v.cart.y, v.cart.z, -1))); let wx = w.x * 1.7, wz = w.z * 1.7;
+    if (this.knock.t > 0) { this.knock.t -= TICK; m.vx = wx = this.knock.x; m.vz = wz = this.knock.z; }
+    const busy = v.righting > 0.01 && (input.b & B.Interact) !== 0 ? 0.12 : 1, fell = mover.step(m, input, TICK, run, busy * ice, wx, wz); if (fell > 0.6) this.local({ k: 'land', p: this.me, v: fell, x: m.x, y: m.y, z: m.z });
+    if (S.rope.cart && S.tools[Tool.Rope].st === 'held' && S.tools[Tool.Rope].p === this.me) { const c = v.cart, dx = m.x - c.x, dz = m.z - c.z, d = hypot(dx, dz), L = ropeLength(v) + 1.6; if (d > L) mover.move(m, (-dx / d) * (d - L), 0, (-dz / d) * (d - L), true); }
+  }
+  /** The tab is about to sleep: stand still at the host. */
+  halt() { if (this.mode === 'guest' && this.link && !this.closed) this.link.fast(packInput(++this.seqIn & 65535, { mx: 0, my: 0, yaw: 0, b: 0 }, this.wasFree ? this.mob : null)); }
   private last1 = new THREE.Vector3(); private last2 = new THREE.Vector3();
   /** Where the drawing puts a gripping player, so that letting go starts from there. */
   gripSpot: () => THREE.Vector3 = null;
@@ -202,6 +219,8 @@ export class Session {
   }
   traffic() { let n = 0; for (const p of this.peers) n += p.link.bytes; if (this.link) n += this.link.bytes; return n; }
 }
+/** Shown even when they arrive late, for example after another tab was open. */
+const LASTING = new Set(['start', 'teach', 'finalring', 'results', 'lost', 'reforged', 'returned', 'camp']);
 export const cleanName = (s: unknown) => String(s ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 12);
 /** Events carry only what is needed, with rounded numbers. */
 const short = (e: GameEvent) => { const o: any = {}; for (const k in e) { const v = (e as any)[k]; if (v === undefined) continue; o[k] = typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v; } return o; };

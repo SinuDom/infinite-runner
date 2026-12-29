@@ -33,7 +33,24 @@ interface P extends PlayerDyn {
   shoutCd: number; shoveCd: number; sup: number; pushV: { x: number; z: number; t: number };
   edge: { x: number; y: number; z: number; yaw: number; quick?: boolean } | null;
   tumbleT: number; hit: number; screamed: boolean; ringT: number; pz: number; mover: Mover; dragBy: number; away: number; topY: number; astray: number;
-  claim: { x: number; y: number; z: number; age: number } | null;
+  claim: { x: number; y: number; z: number; age: number } | null; deaf: number; pingT: number;
+}
+
+/** The two windy places. Every 12 seconds: 7 to 9 warning, 9 to 12 wind. */
+export function gustAt(time: number, x: number, y: number, z: number) {
+  const g = time % 12;
+  if (g < 9) return { x: 0, z: 0 };
+  const k = clamp01((g - 9) * 3) * clamp01((12 - g) * 3);
+  const n = -z;
+  if (n > 390 && n < 404 && x > 44 && x < 78 && y > 47) return { x: 0.25 * k, z: 0.97 * k };
+  if (n > 773 && n < 809 && y > 125) return { x: 0.85 * k, z: 0 };
+  return { x: 0, z: 0 };
+}
+/** Everything that blows at one porter. Guests use the same numbers for their own walking. */
+export function windOn(S: Shared, time: number, p: { x: number; y: number; z: number }, b: number, ri: number) {
+  const w = gustAt(time, p.x, p.y, p.z), g = galeAt(S, time);
+  if (g > 0) { const r = ROUTE[ri], k = g * (b & B.Brace ? 0.15 : 1.5); w.x -= r.tx * k; w.z -= r.tz * k; }
+  return w;
 }
 
 export class Sim implements World {
@@ -88,15 +105,16 @@ export class Sim implements World {
     return {
       id, x: a, y, z, yaw: mob.yaw, vx: 0, vy: 0, vz: 0, st: PS.Walk, t: 0, handle: -1, stam: 100, ground: true, mx: 0, my: 0, b: 0,
       mob, input: { mx: 0, my: 0, yaw: 0, b: 0 }, rest: 0, runlock: false, act: null, shoutCd: 0, shoveCd: 0, sup: 0, pushV: { x: 0, z: 0, t: 0 }, edge: null,
-      tumbleT: 0, hit: 0, screamed: false, ringT: -9, pz: 0, mover: new Mover(this.phys), dragBy: -1, away: 0, topY: 0, astray: 0, claim: null,
+      tumbleT: 0, hit: 0, screamed: false, ringT: -9, pz: 0, mover: new Mover(this.phys), dragBy: -1, away: 0, topY: 0, astray: 0, claim: null, deaf: 0, pingT: -9,
     };
   }
 
   emit(k: string, e: Partial<GameEvent> = {}) { this.events.push({ k, ...e }); }
-  teach(id: string, line: string) {
-    if (this.taught.has(id)) return;
-    this.taught.add(id);
-    this.emit('teach', { s: line, a: id });
+  /** p: only this player gets to read it. */
+  teach(id: string, line: string, p = -1) {
+    const k = p < 0 ? id : id + p; if (this.taught.has(k)) return;
+    this.taught.add(k);
+    this.emit('teach', { s: line, a: id, ...(p < 0 ? {} : { p }) });
   }
 
   // ---------------------------------------------------------------- roster
@@ -156,7 +174,7 @@ export class Sim implements World {
     const p = this.players[id], S = this.S;
     if (!p || !S.players[id].on) return;
     switch (c.t) {
-      case 'ready': S.players[id].ready = c.v; break;
+      case 'ready': S.players[id].ready = c.v === true; break;
       case 'grip': {
         if (p.st === PS.Grip) { this.release(p, true); break; }
         if (p.st !== PS.Walk) break;
@@ -181,7 +199,7 @@ export class Sim implements World {
       }
       case 'shove': this.shove(p); break;
       case 'shout': {
-        if (p.shoutCd > 0 || !(c.i >= 0 && c.i < SHOUTS.length)) break;
+        if (p.shoutCd > 0 || !Number.isInteger(c.i) || !(c.i >= 0 && c.i < SHOUTS.length)) break;
         p.shoutCd = 1;
         S.stats[id].shouts++;
         this.emit('shout', { p: id, i: c.i, x: p.x, y: p.y + 1.6, z: p.z });
@@ -193,8 +211,9 @@ export class Sim implements World {
         }
         break;
       }
-      case 'ping': this.emit('ping', { p: id, x: +c.x, y: +c.y, z: +c.z }); break;
+      case 'ping': if (this.time - p.pingT < 0.4 || ![c.x, c.y, c.z].every((v) => Number.isFinite(v) && Math.abs(v) < 5000)) break; p.pingT = this.time; this.emit('ping', { p: id, x: c.x, y: c.y, z: c.z }); break;
       case 'buy': {
+        if (!Number.isInteger(c.i)) break;
         const u = UPGRADES[c.i];
         const nearBench = this.props.camps.some((k, i) => (S.campMask >> i) & 1 && hypot(p.x - k.bx, p.z - k.bz) < 4.5);
         if (!u || S.up & (1 << c.i) || S.wallet < u.price || !nearBench) break;
@@ -362,9 +381,9 @@ export class Sim implements World {
       if (o.st === PS.Grip) this.release(o, false);
       if (o.st === PS.Sit) o.st = PS.Walk;
       if (o.st !== PS.Walk) continue;
-      o.pushV = { x: f.x * 6.6, z: f.z * 6.6, t: 0.3 };
+      o.pushV = { x: f.x * 6.6, z: f.z * 6.6, t: 0.3 }; o.deaf = 0.9;
       o.act = null;
-      this.emit('shoved', { p: o.id, x: o.x, y: o.y + 1, z: o.z });
+      this.emit('shoved', { p: o.id, x: o.x, y: o.y + 1, z: o.z, a: [f.x * 6.6, f.z * 6.6], i: p.id });
     }
     for (const w of this.wolves) if (w.st < WS.Flee && dist2d(w, p) < 2.6) this.scare(w);
   }
@@ -552,7 +571,7 @@ export class Sim implements World {
     p.topY = Math.max(p.y, p.topY - dt * 1.5);
     let use = 0;
     const len = Math.min(1, hypot(i.mx, i.my));
-    const gustV = this.gustAt(p.x, p.y, p.z), gale = galeAt(S, this.time); if (gale > 0) { const r = ROUTE[this.ri]; gustV.x -= r.tx * gale * (i.b & B.Brace ? 0.15 : 1.5); gustV.z -= r.tz * gale * (i.b & B.Brace ? 0.15 : 1.5); }
+    const gustV = windOn(S, this.time, p, i.b, this.ri);
     switch (p.st) {
       case PS.Walk: {
         const run = (i.b & B.Run) !== 0 && len > 0.1 && !p.runlock && p.stam > 0;
@@ -567,8 +586,8 @@ export class Sim implements World {
         if (p.pushV.t > 0) { p.pushV.t -= dt; m.vx = p.pushV.x; m.vz = p.pushV.z; wx = m.vx; wz = m.vz; }
         const fell = p.mover.step(m, i, dt, run, slow * ice, wx, wz);
         // A guest walks on their own screen first. The host follows as long as the spot is believable.
-        const cl = p.claim;
-        if (cl && p.pushV.t <= 0) {
+        const cl = p.claim; p.deaf -= dt;
+        if (cl && p.pushV.t <= 0 && p.deaf <= 0) {
           cl.age += dt;
           const dx = cl.x - m.x, dy = cl.y - m.y, dz = cl.z - m.z, d = Math.hypot(dx, dy, dz);
           if (cl.age < 0.4 && d > 0.02 && d < 1.6) { const k = d < 0.5 ? 0.25 : 0.12, g = m.ground; p.mover.move(m, dx * k, m.ground ? 0 : dy * k, dz * k, g); }
@@ -593,7 +612,7 @@ export class Sim implements World {
             p.edge = { x: px, y: py, z: pz, yaw };
             p.x = px + (m.vx / v) * 0.42; p.z = pz + (m.vz / v) * 0.42; p.y = py - 1.75; p.yaw = yaw;
             this.emit('hang', { p: p.id, x: p.x, y: p.y, z: p.z });
-            this.teach('hang', 'Press Space to climb up. A friend is faster.');
+            this.teach('hang', 'Press Space to climb up. A friend is faster.', p.id);
             break;
           }
         }
@@ -689,7 +708,7 @@ export class Sim implements World {
     // Stamina.
     if (use > 0) { p.stam = Math.max(0, p.stam - use * dt); p.rest = 0; } else { p.rest += dt; if (p.rest > 1) p.stam = Math.min(100, p.stam + 20 * dt); }
     if (p.stam <= 0) {
-      if (p.st === PS.Grip) { this.release(p, false); S.stats[p.id].letgo++; p.st = PS.Pant; p.t = 0; this.emit('pant', { p: p.id }); this.teach('tired', 'Out of breath. Rest on flat ground or behind the wedge.'); }
+      if (p.st === PS.Grip) { this.release(p, false); S.stats[p.id].letgo++; p.st = PS.Pant; p.t = 0; this.emit('pant', { p: p.id }); this.teach('tired', 'Out of breath. Rest on flat ground or behind the wedge.', p.id); }
       else if (p.st === PS.Walk) p.runlock = true;
     }
     // Hands on the handle or the line follow in gripPlayers().
@@ -784,16 +803,7 @@ export class Sim implements World {
 
   // ---------------------------------------------------------------- cart
   onIce(x: number, z: number) { return hypot(x - LAKE.e, z + LAKE.n) < LAKE.r - 1.2; }
-  gustPhase() { return this.time % 12; }                      // 7..9 warning, 9..12 wind
-  gustAt(x: number, y: number, z: number) {
-    const g = this.gustPhase();
-    if (g < 9) return { x: 0, z: 0 };
-    const k = clamp01((g - 9) * 3) * clamp01((12 - g) * 3);
-    const n = -z;
-    if (n > 390 && n < 404 && x > 44 && x < 78 && y > 47) return { x: 0.25 * k, z: 0.97 * k };
-    if (n > 773 && n < 809 && y > 125) return { x: 0.85 * k, z: 0 };
-    return { x: 0, z: 0 };
-  }
+  gustAt(x: number, y: number, z: number) { return gustAt(this.time, x, y, z); }
 
   private stepCart(dt: number, sp: (typeof ROUTE)[0]) {
     const S = this.S, c = this.cart;

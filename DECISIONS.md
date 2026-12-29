@@ -42,3 +42,15 @@ The design was complete. These are the details it left open, or that had to be s
 ## Publishing
 
 - **Netlify adds a small badge script to sites on its free plan.** The security rules of this site only allow its own scripts, so the badge's inline part is refused and the browser console shows one message about it. The game itself does not cause any console errors.
+
+## The second big round
+
+The first version was finished but too easy: holding W for 1.3 km won the game, everybody had the same job, nothing chased the team, and nobody could lose. These changes answer that. Where they differ from the original request, the later wish of the owner counts.
+
+- **Heave together.** Space while gripping. When everybody heaves on the beat, the cart surges and a combo builds up to five. Steep slopes are slow without it. It turns pushing from holding a key into doing something together.
+- **A storm follows the team, and the mountain can win.** Inside the storm the bell cracks and lightning strikes. The bell can only be reforged a limited number of times. Camp fires keep the storm out, so a rest stays a rest.
+- **Trouble on the road.** Gales, a loose wheel, rolling boulders, a thieving bird and a loose clapper come at random, never the same twice in a row, never on bridges, lifts or in camps. Each needs another reaction, so jobs split up by themselves.
+- **One porter can ride on the cart.** The bell takes less damage and makes less noise, but the others lose a pair of hands.
+- **Three levels, chosen in the lobby.** Stroll has no storm and cannot be lost. Climb is the normal game. Legend is for teams who know it.
+- **Difficulty is measured, not guessed.** The test players have a skill setting, so the chance of winning can be compared for good and careless teams.
+- **Two reviewers looked at two thirds of the game and only reported.** All changes were made by one hand.

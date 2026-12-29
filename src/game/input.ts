@@ -34,6 +34,8 @@ export class InputDevice {
   /** True once for each press. */
   take(a: ActionId) { return this.pressed.delete(a); }
   let(a: ActionId) { return this.released.delete(a); }
+  /** strength 0 to 1, time in ms */
+  rumble(k: number, ms: number) { if (this.device !== 'pad' || !settings.rumble) return; const g = [...(navigator.getGamepads?.() ?? [])].find((q) => q?.connected && q.mapping === 'standard') as any; g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: Math.min(500, ms), strongMagnitude: clamp(k, 0, 1), weakMagnitude: clamp(k * 0.7, 0, 1) })?.catch?.(() => {}); }
   drop() { this.pressed.clear(); this.released.clear(); this.dx = this.dy = 0; }
   poll(dt: number) {
     let mx = 0, my = 0, lx = 0, ly = 0; this.wheelX = this.dx; this.wheelY = this.dy;

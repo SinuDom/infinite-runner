@@ -93,44 +93,46 @@ export class Weather {
       void main() {
         vU = position.xy; float s = iA.w; vec3 box = vec3(uBox, uBox * 0.66, uBox); float wind = 0.8 + uWind.z * 1.6 + uWind.w * 9.0; vec3 vel; float size; vec4 c; float on;
         float pick = fract(s * 7.31);
-        if (uMode.x > 0.0) { vel = vec3(uWind.x * wind, -1.25 - s * 0.9, uWind.y * wind); size = 0.018 + 0.030 * s * s; c = vec4(0.94, 0.97, 1.0, 0.9); on = step(pick, uMode.x); vK = 0.0; }
+        if (uMode.x > 0.0 && uMode.w <= 0.0) { vel = vec3(uWind.x * wind, -1.25 - s * 0.9, uWind.y * wind); size = 0.018 + 0.030 * s * s; c = vec4(0.94, 0.97, 1.0, 0.9); on = step(pick, uMode.x); vK = 0.0; }
+        else if (uMode.w > 0.0) { vel = vec3(uWind.x * wind * 2.0, -15.0 - s * 5.0, uWind.y * wind * 2.0); size = 0.011; c = vec4(0.80, 0.86, 1.0, 0.55); on = step(pick, uMode.w); vK = 2.0; }
         else if (uMode.y > 0.0) { vel = vec3(uWind.x * wind * 0.8, -0.55 - s * 0.4, uWind.y * wind * 0.8); size = 0.04; c = s > 0.5 ? vec4(0.62, 0.50, 0.26, 1.0) : vec4(0.52, 0.62, 0.27, 1.0); on = step(pick, uMode.y * 0.09); vK = 1.0; }
         else { vel = vec3(uWind.x * wind * 0.35, 0.10 * sin(s * 40.0), uWind.y * wind * 0.35); size = 0.014 + 0.012 * s; c = vec4(1.0, 0.95, 0.72, 0.75); on = step(pick, uMode.z * 0.22); vK = 0.0; }
         vec3 p = iA.xyz * box + vel * mod(uTime, 4000.0) + vec3(sin(uTime * (0.6 + s) + s * 50.0), 0.0, cos(uTime * (0.5 + s) + s * 30.0)) * 0.35;
         p = mod(p - uCam + box * 0.5, box) - box * 0.5; vec3 w = uCam + p;
         float cave = caveAt(w); on *= 1.0 - cave; float d = length(p); c.a *= smoothstep(uBox * 0.5, uBox * 0.36, max(abs(p.x), abs(p.z))) * smoothstep(0.5, 1.6, d);
-        vec3 light = uTint * 0.75 + uSunColor * 0.5; c.rgb *= light; vC = c; vec4 v = viewMatrix * vec4(w, 1.0); float a = uTime * (1.0 + s * 3.0) + s * 60.0; vec2 q = position.xy * size * on; if (vK > 0.5) q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)) * vec2(1.0, abs(sin(a * 0.7)));
+        vec3 light = uTint * 0.75 + uSunColor * 0.5; c.rgb *= light; vC = c; vec4 v = viewMatrix * vec4(w, 1.0); float a = uTime * (1.0 + s * 3.0) + s * 60.0; vec2 q = position.xy * size * on; if (vK > 1.5) q = vec2(q.x + q.y * uWind.x * 5.0, q.y * 26.0); else if (vK > 0.5) q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)) * vec2(1.0, abs(sin(a * 0.7)));
         v.xy += q * (1.0 + d * 0.035); gl_Position = projectionMatrix * v; if (on < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-      }`, /* glsl */ `in vec2 vU; in vec4 vC; in float vK; void main() { float r = length(vU); if (vK > 0.5) { if (abs(vU.x) * 2.6 + vU.y * vU.y > 1.0) discard; o = vC; return; } if (r > 1.0) discard; o = vec4(vC.rgb, vC.a * (1.0 - smoothstep(0.35, 1.0, r))); }`, {}, this.u));
+      }`, /* glsl */ `in vec2 vU; in vec4 vC; in float vK; void main() { float r = length(vU); if (vK > 1.5) { o = vec4(vC.rgb, vC.a * (1.0 - vU.y * vU.y) * (1.0 - vU.x * vU.x)); return; } if (vK > 0.5) { if (abs(vU.x) * 2.6 + vU.y * vU.y > 1.0) discard; o = vC; return; } if (r > 1.0) discard; o = vec4(vC.rgb, vC.a * (1.0 - smoothstep(0.35, 1.0, r))); }`, {}, this.u));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 21; scene.add(this.mesh);
   }
-  set(snow: number, needles: number, pollen: number) { this.u.uMode.value.set(snow, needles, pollen, 0); this.mesh.visible = snow + needles + pollen > 0.02 && uni.uFocus.value.w < 0.9; }
+  set(snow: number, needles: number, pollen: number, rain = 0) { this.u.uMode.value.set(snow, needles, pollen, rain); this.mesh.visible = snow + needles + pollen + rain > 0.02 && uni.uFocus.value.w < 0.9; }
 }
 
 /** Boulders and stalactites: a growing shadow first, then the fall. */
 export class Rocks {
-  items: { t: number; x: number; y: number; z: number; m: THREE.Mesh; d: THREE.Mesh; hit: boolean; sp: number }[] = []; private pool: [THREE.Mesh, THREE.Mesh][] = [];
+  items: { t: number; x: number; y: number; z: number; m: THREE.Mesh; d: THREE.Mesh; hit: boolean; sp: number; bolt: boolean }[] = []; private pool: [THREE.Mesh, THREE.Mesh][] = [];
   constructor(scene: THREE.Object3D, private stal: THREE.BufferGeometry) {
     const rm = rockMat, disc = new THREE.CircleGeometry(1, 28); disc.rotateX(-Math.PI / 2);
     const dm = mat('out vec2 vU; void main() { vU = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); w.xyz += normalize(uCam - w.xyz) * 0.08; gl_Position = projectionMatrix * viewMatrix * w; }', 'uniform float uK; in vec2 vU; void main() { float r = length(vU); float body = 1.0 - smoothstep(0.80 * uK, 0.86 * uK + 0.02, r), ring = 1.0 - smoothstep(0.02, 0.05, abs(r - 0.94)); o = vec4(mix(vec3(0.07, 0.07, 0.14), vec3(1.0, 0.62, 0.30), ring), max(body * 0.55, ring * 0.85)); }', { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }, { uK: { value: 0 } });
     for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(cutRock(40 + i, 2, 7, [1, 1, 1], 0.3), rm); m.userData.cast = true; m.visible = false; m.userData.rock = m.geometry; const d = new THREE.Mesh(disc, new THREE.ShaderMaterial().copy(dm)); (d.material as THREE.ShaderMaterial).uniforms = { ...uni, uK: { value: 0 } } as any; d.visible = false; d.renderOrder = 3; scene.add(m, d); this.pool.push([m, d]); }
   }
-  start(list: number[][], cave: boolean) { for (const [t, x, y, z] of list) { const p = this.pool.find(([m]) => !this.items.some((i) => i.m === m)); if (!p) break; p[0].geometry = cave ? this.stal : p[0].userData.rock; p[0].userData.cave = cave; this.items.push({ t, x, y, z, m: p[0], d: p[1], hit: false, sp: Math.random() * 6 }); } }
+  start(list: number[][], cave: boolean, bolt = false) { for (const [t, x, y, z] of list) { const p = this.pool.find(([m]) => !this.items.some((i) => i.m === m)); if (!p) break; p[0].geometry = cave ? this.stal : p[0].userData.rock; p[0].userData.cave = cave; this.items.push({ t, x, y, z, m: p[0], d: p[1], hit: false, sp: Math.random() * 6, bolt }); } }
   clear() { for (const q of this.items) q.m.visible = q.d.visible = false; this.items.length = 0; }
-  update(time: number, onHit: (x: number, y: number, z: number, cave: boolean) => void) {
+  update(time: number, onHit: (x: number, y: number, z: number, cave: boolean, bolt: boolean) => void) {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const q = this.items[i], left = q.t - time, cave = q.m.userData.cave;
       q.d.visible = left < 1.55 && left > -0.1; q.d.position.set(q.x, q.y + 0.05, q.z); q.d.scale.setScalar(1.7); (q.d.material as any).uniforms.uK.value = clamp01(1 - left / 1.55);
       const f = Math.max(0, left), h = f < 1.5 ? f * 5 + f * f * 9 : 60; q.m.visible = left < 1.5 && left > -2.2;
       if (left > 0) { q.m.position.set(q.x + (cave ? 0 : f * 1.6), q.y + h + (cave ? 2.2 : 0.7), q.z); q.m.rotation.set(cave ? 0 : time * 3 + q.sp, q.sp, 0); q.m.scale.setScalar(cave ? 1.15 : 0.95); }
-      else { if (!q.hit) { q.hit = true; onHit(q.x, q.y, q.z, cave); if (cave) q.m.visible = false; } const b = -left; if (cave) q.m.visible = false; q.m.position.set(q.x - b * 1.3, q.y + 0.5 + Math.abs(Math.sin(b * 4)) * 0.5 * Math.exp(-b * 2) - Math.max(0, b - 1.4) * 1.2, q.z); q.m.rotation.x = q.t * 3 + q.sp + b * 2; }
+      else { if (!q.hit) { q.hit = true; onHit(q.x, q.y, q.z, cave, q.bolt); if (cave) q.m.visible = false; } const b = -left; if (cave) q.m.visible = false; q.m.position.set(q.x - b * 1.3, q.y + 0.5 + Math.abs(Math.sin(b * 4)) * 0.5 * Math.exp(-b * 2) - Math.max(0, b - 1.4) * 1.2, q.z); q.m.rotation.x = q.t * 3 + q.sp + b * 2; }
+      if (q.bolt) q.m.visible = false;
       if (left < -2.3) { q.m.visible = q.d.visible = false; this.items.splice(i, 1); }
     }
   }
 }
 
 /** Snow clod: a ball with soft dents and broken corners. */
-function lump() {
+export function lump() {
   const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, v = V(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const a = noise2(v.x * 1.7 + 5, v.y * 1.7 + v.z * 1.3, 3), b = noise2(v.z * 3.6, v.x * 3.2 + v.y * 2.8 + 9, 5); v.multiplyScalar(0.72 + a * 0.42 + b * 0.24); p.setXYZ(i, v.x, v.y, v.z); }
   const n = new Map<string, THREE.Vector3>(), key = (i: number) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`; g.computeVertexNormals(); const q = g.attributes.normal; for (let i = 0; i < p.count; i++) { const k = key(i), s = n.get(k) ?? V(); s.add(v.fromBufferAttribute(q, i)); n.set(k, s); } for (let i = 0; i < p.count; i++) { v.copy(n.get(key(i))).normalize(); q.setXYZ(i, v.x, v.y, v.z); } return g;
 }

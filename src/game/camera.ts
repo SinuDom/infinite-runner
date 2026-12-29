@@ -16,15 +16,26 @@ export class FollowCamera {
   yaw = 0; pitch = -0.16; pos = V(0, 3, 8); focus = V(); private pivot = V(); private dist = 5; private clear = 5; private idle = 0; private trauma = 0; private lean = 0; private over = 0; private fresh = true; fov = 63; private side = 0; private dip = 0;
   constructor(public cam: THREE.PerspectiveCamera, private phys: Phys, private t: Terrain) {}
   shake(k: number) { this.trauma = Math.min(1, this.trauma + k); }
+  /** A steady tremble, never more than k. */
+  rumble(k: number) { this.trauma = Math.max(this.trauma, k); }
+  /** Falls back for a moment and catches up again. */
+  push(k: number) { this.kick = Math.min(1.4, this.kick + k); }
+  /** A dip of the knees. */
+  bob(v: number) { this.dipV -= v; }
+  private kick = 0; private dipV = 0; private dipY = 0; private seat = 0; private chase = 0;
   snap(yaw?: number) { this.fresh = true; if (yaw !== undefined) this.yaw = yaw; }
 
   update(w: World, me: number, at: THREE.Vector3, lookX: number, lookY: number, dt: number, time: number, together: number) {
     const p = w.players[me], c = w.cart, grip = p.st === PS.Grip, S = w.S, wide = grip || p.st === PS.Line || p.st === PS.BellRope, cy = cartYaw(c);
     this.yaw -= lookX; this.pitch = clamp(this.pitch - lookY, -1.15, 0.62); this.idle = Math.abs(lookX) + Math.abs(lookY) > 0.0004 ? 0 : this.idle + dt;
+    const front = grip && p.handle < 2; this.seat = lerp(this.seat, front && settings.follow ? (p.handle === 1 ? 0.62 : -0.62) : 0, damp(2.5, dt));
     // With both hands busy the view turns along with the cart.
-    if (grip && settings.follow && this.idle > 1.1 && Math.abs(wrapAngle(cy - this.yaw)) < 1.9 && Math.abs(c.speed) > 0.15) { this.yaw = lerpAngle(this.yaw, cy, damp(1.1 * smoothstep(1.1, 2.4, this.idle), dt)); this.pitch = lerp(this.pitch, -0.20, damp(0.35, dt)); }
+    if (grip && settings.follow && this.idle > 1.1 && Math.abs(wrapAngle(cy - this.yaw)) < 1.9 && (front || Math.abs(c.speed) > 0.15)) { this.yaw = lerpAngle(this.yaw, cy + this.seat, damp(1.1 * smoothstep(1.1, 2.4, this.idle), dt)); this.pitch = lerp(this.pitch, front ? -0.33 : -0.20, damp(0.45, dt)); }
+    // After a runaway cart, and while hanging, the view helps until the player looks elsewhere.
+    this.chase = S.runaway && !grip && Math.hypot(c.x - at.x, c.z - at.z) > 3 ? 1.2 : this.chase - dt; if (this.idle < 0.02) this.chase = Math.min(this.chase, 0); if (this.chase > 0 && settings.follow) { this.yaw = lerpAngle(this.yaw, Math.atan2(at.x - c.x, at.z - c.z), damp(1.6, dt)); this.pitch = lerp(this.pitch, clamp(Math.atan2(c.y - at.y, Math.hypot(c.x - at.x, c.z - at.z)) - 0.12, -0.9, 0.2), damp(1.2, dt)); }
+    if (p.st === PS.Hang && this.idle > 0.3) { this.yaw = lerpAngle(this.yaw, p.yaw, damp(5, dt)); this.pitch = lerp(this.pitch, -0.28, damp(4, dt)); }
     const target = V(at.x, at.y + 1.55, at.z); let dist = 5;
-    if (grip) { const m = cartPoint(c, 0, 1.7, 0); target.lerp(V(m.x, m.y, m.z), 0.62); target.y += 0.35; dist = 8; } else if (p.st === PS.Line) { const m = S.lift.frame === 3 ? V(TOWER.e, TOWER.h + 3 + S.lift.y * 0.8, -TOWER.n) : V(c.x, c.y + 1.4, c.z); target.lerp(m, 0.42); dist = 8.5; } else if (p.st === PS.BellRope) { target.lerp(V(TOWER.e, TOWER.h + 4.2, -TOWER.n), 0.6); dist = 9; } else if (p.st === PS.Sit) dist = 5.4;
+    if (grip) { const m = cartPoint(c, 0, 1.7, 0); target.lerp(V(m.x, m.y, m.z), front ? 0.45 : 0.62); target.y += 0.35; dist = 8; } else if (p.st === PS.Line) { const m = S.lift.frame === 3 ? V(TOWER.e, TOWER.h + 3 + S.lift.y * 0.8, -TOWER.n) : V(c.x, c.y + 1.4, c.z); target.lerp(m, 0.42); dist = 8.5; } else if (p.st === PS.BellRope) { target.lerp(V(TOWER.e, TOWER.h + 4.2, -TOWER.n), 0.6); dist = 9; } else if (p.st === PS.Sit) dist = 5.4; else if (p.st === PS.Hang) { dist = 6; target.y += 0.9; } else if (p.st === PS.Ride) { target.y -= 0.2; dist = 6.4; }
     // Somebody who falls away is watched from the edge, not followed into the rock.
     if (p.st === PS.Lost && !this.fresh) target.copy(this.pivot);
     const off = Math.abs(target.x - this.pivot.x) + Math.abs(target.z - this.pivot.z) > 14; if (this.fresh || off) { this.pivot.copy(target); this.dist = this.clear = dist; }
@@ -41,8 +52,8 @@ export class FollowCamera {
     this.pos.copy(pos); this.cam.position.copy(pos); this.focus.copy(at); this.focus.y += 0.9;
     // Effort, bumps and lean.
     this.trauma = Math.max(0, this.trauma - dt * 1.7); const s = this.trauma * this.trauma * settings.shake, n = (k: number) => Math.sin(time * (31 + k * 7) + k * 11) * 0.6 + Math.sin(time * (53 - k * 5) + k * 5) * 0.4; this.lean = lerp(this.lean, (grip ? -c.steer * 0.012 : 0) * settings.shake, damp(3, dt)); this.dip = lerp(this.dip, grip && together > 3 ? 1 : 0, damp(1.2, dt));
-    this.cam.rotation.set(pit - this.over * 0.36 + n(1) * s * 0.035, this.yaw + n(2) * s * 0.03, n(3) * s * 0.045 + this.lean + Math.sin(time * 2.4) * 0.004 * this.dip * settings.shake, 'YXZ'); this.cam.position.x += n(4) * s * 0.12; this.cam.position.y += n(5) * s * 0.12;
-    const fov = this.fov + (this.dip * 1.5) + (p.st === PS.Walk && p.b & 1 && Math.hypot(p.vx, p.vz) > 4.6 ? 3 : 0) + (S.runaway ? 3 : 0), nf = lerp(this.cam.fov, fov, damp(3, dt)); if (Math.abs(nf - this.cam.fov) > 0.01) { this.cam.fov = nf; this.cam.updateProjectionMatrix(); }
+    this.cam.rotation.set(pit - this.over * 0.36 + n(1) * s * 0.035, this.yaw + n(2) * s * 0.03, n(3) * s * 0.045 + this.lean + Math.sin(time * 2.4) * 0.004 * this.dip * settings.shake, 'YXZ'); this.cam.position.x += n(4) * s * 0.12; this.cam.position.y += n(5) * s * 0.12; { const h = Math.min(dt, 0.033); this.dipV += (-160 * this.dipY - 18 * this.dipV) * h; this.dipY += this.dipV * h; this.cam.position.y += clamp(this.dipY, -0.3, 0.2) * settings.shake; }
+    const fov = this.fov + (this.dip * 1.5) + (p.st === PS.Walk && p.b & 1 && Math.hypot(p.vx, p.vz) > 4.6 ? 6 : 0) + (S.runaway ? 7 : 0) + (this.kick = Math.max(0, this.kick - dt * 1.6)) * 5 * settings.shake, nf = lerp(this.cam.fov, fov, damp(3, dt)); if (Math.abs(nf - this.cam.fov) > 0.01) { this.cam.fov = nf; this.cam.updateProjectionMatrix(); }
   }
   /** Slow look around the foundry behind the title. */
   title(time: number, dt: number) { const a = 0.52 + Math.sin(time * 0.055) * 0.34, r = 9.2 + Math.sin(time * 0.04) * 1.0, k = V(Math.sin(a) * r, 2.35 + Math.sin(time * 0.07) * 0.3, Math.cos(a) * r), look = V(-0.6, 2.35, -3); this.cam.position.copy(k); this.cam.lookAt(look); if (this.cam.fov !== 52) { this.cam.fov = 52; this.cam.updateProjectionMatrix(); } this.pos.copy(k); this.focus.set(0, 1, 0); this.yaw = a; this.fresh = true; void dt; }

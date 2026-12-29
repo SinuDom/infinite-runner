@@ -20,7 +20,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #scraps svg { width: 1.25em; height: 1.25em; filter: drop-shadow(0 0 .12em var(--edge)); }
 #zone { position: absolute; left: 0; right: 0; top: 14%; text-align: center; font-size: 3em; letter-spacing: .06em; }
 #zone.fade { transition: opacity 1s, visibility 1s; }
-#line { position: absolute; left: 0; right: 0; bottom: 12%; text-align: center; font-size: 1.28em; }
+#line { position: absolute; left: 0; right: 0; bottom: 16.5%; text-align: center; font-size: 1.28em; }
 #note { position: absolute; left: 0; right: 0; top: 7%; text-align: center; font-size: 1.05em; }
 #wait { position: absolute; left: 0; right: 0; top: 42%; text-align: center; font-size: 2em; }
 #world { position: absolute; inset: 0; }
@@ -34,6 +34,18 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .mark i { width: .72em; height: .72em; border-radius: 50%; box-shadow: 0 0 0 .13em var(--ink), 0 0 .3em .1em var(--edge); }
 .ping i { display: block; width: 1.5em; height: 1.5em; margin: -2.2em 0 0 -.75em; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 0 0 .16em var(--ink), 0 0 .3em .16em var(--edge); animation: drop .3s; }
 @keyframes drop { from { margin-top: -5em; opacity: 0; } }
+#beat { position: absolute; left: 50%; bottom: 1.5%; width: 7.6em; height: 7.6em; margin-left: -3.8em; transition: opacity .15s, visibility .15s; }
+#storm { position: absolute; left: 2.6em; top: 7.8em; display: flex; align-items: center; gap: .5em; font-size: 1.05em; }
+#storm svg { width: 2.2em; height: 1.8em; filter: drop-shadow(0 0 .12em var(--edge)); }
+#storm.hot { color: #ffc9a0; animation: throb .8s infinite; }
+@keyframes throb { 50% { transform: scale(1.06); } }
+#alert { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: 2.3em; }
+#alert.go span { display: inline-block; animation: call .45s cubic-bezier(.2,1.7,.4,1); }
+@keyframes call { from { transform: scale(1.7); opacity: 0; } }
+#alert b { display: block; width: 6em; height: .16em; margin: .25em auto 0; border-radius: 1em; background: rgba(43,47,54,.45); overflow: hidden; } #alert b i { display: block; height: 100%; background: var(--gold); border-radius: 1em; }
+#toasts { position: absolute; right: 2.6em; top: 30%; display: flex; flex-direction: column; align-items: flex-end; gap: .5em; font-size: 1.08em; }
+#toasts div { animation: slide .25s; transition: opacity .4s; padding: .2em .1em .2em .8em; border-right: .22em solid var(--gold); padding-right: .7em; } #toasts .bad { border-color: #ff8a6a; } #toasts .out { opacity: 0; }
+@keyframes slide { from { transform: translateX(2em); opacity: 0; } }
 #wheel { position: absolute; left: 50%; top: 50%; width: 0; height: 0; font-size: 1.3em; }
 #wheel div { position: absolute; transform: translate(-50%, -50%); padding: .35em .85em; border-radius: 1.4em; transition: transform .1s, background .1s; white-space: nowrap; }
 #wheel div.on { background: var(--ink); color: #2b2f36; text-shadow: none; transform: translate(-50%, -50%) scale(1.14); }
@@ -78,6 +90,8 @@ input.code { font-size: 3em; letter-spacing: .32em; width: 6.6em; text-transform
 #lobby .people i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: .6em; box-shadow: 0 0 0 .12em var(--ink); }
 #lobby .go { position: absolute; right: 3.4%; bottom: 6%; text-align: right; }
 #lobby .hint { position: absolute; left: 0; right: 0; bottom: 3.4%; text-align: center; color: var(--dim); }
+#lobby .lv { position: absolute; right: 3.4%; bottom: calc(6% + 8.4em); text-align: right; font-size: 1.05em; }
+.lv .pick { display: flex; gap: 1.1em; font-size: 1.25em; } #lobby .lv .pick { justify-content: flex-end; } .lv .pick button { opacity: .6; } .lv .pick button:disabled { cursor: default; } .lv .pick button.on { opacity: 1; box-shadow: 0 .16em 0 -.02em var(--gold); } .lv p { color: var(--dim); margin-top: .45em; }
 #lobby .swap { position: absolute; left: 3.4%; bottom: calc(6% + 10.5em); }
 .set { width: 41em; }
 .tabs { display: flex; gap: 1.7em; font-size: 1.2em; margin-bottom: 1.1em; }
@@ -108,5 +122,15 @@ input.code { font-size: 3em; letter-spacing: .32em; width: 6.6em; text-transform
 #load h1 { font-size: 5em; } #load .bar { width: 22em; height: .42em; margin: 1.5em auto 1.3em; border-radius: 1em; background: rgba(43,60,80,.32); overflow: hidden; } #load .bar i { display: block; height: 100%; width: 0; border-radius: 1em; background: var(--ink); transition: width .25s; }
 #load p { font-size: 1.15em; }
 #black { position: absolute; inset: 0; background: #16202e; opacity: 0; }
-@media (prefers-reduced-motion: reduce) { #bells.hit, #results .medal { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #bells.hit, #results .medal, #alert.go span, #storm.hot, #toasts div { animation: none; } }
 #title.shade { background: linear-gradient(90deg, rgba(30,41,58,.70), rgba(30,41,58,.46) 30%, rgba(30,41,58,.05) 56%, rgba(30,41,58,0)); }
+
+#results.lost .bell svg { width: 6.4em; height: 7em; filter: drop-shadow(0 0 .3em var(--edge)) saturate(.35) brightness(.82); transform: rotate(-24deg); margin-bottom: .4em; }
+.ghost { background: none; color: var(--ink) !important; text-shadow: inherit !important; }
+
+#line.hot { color: #ffb27a; font-size: 1.62em; }
+.mark.need { color: #ffc9a0; font-weight: 700; }
+.bellmark svg { width: 1.7em; height: 1.9em; margin-right: -.1em; filter: drop-shadow(0 0 .12em var(--edge)); } .bellmark.hot { color: #ff9a62; font-weight: 700; } .bellmark.hot svg { animation: throb .33s infinite; }
+.ping span { position: absolute; left: 1.1em; top: -2.3em; white-space: nowrap; font-size: .92em; }
+#wheel::before { content: ''; position: absolute; width: 17em; height: 17em; left: -8.5em; top: -8.5em; border-radius: 50%; background: radial-gradient(closest-side, rgba(28,34,44,.18), rgba(28,34,44,.62) 60%, rgba(28,34,44,.55) 92%, transparent); }
+#wheel div b { opacity: .65; margin-right: .45em; font-size: .8em; }
