@@ -54,3 +54,11 @@ The first version was finished but too easy: holding W for 1.3 km won the game, 
 - **Three levels, chosen in the lobby.** Stroll has no storm and cannot be lost. Climb is the normal game. Legend is for teams who know it.
 - **Difficulty is measured, not guessed.** The test players have a skill setting, so the chance of winning can be compared for good and careless teams.
 - **Two reviewers looked at two thirds of the game and only reported.** All changes were made by one hand.
+- **The standard level was tightened again at the end.** After the world got denser, careless teams of three won too often. The storm is now faster, trouble comes more often and the bell can be reforged once instead of twice. Test teams at half skill still win, with a third to half of the bell left.
+- **The porters are sculpted by code.** The first ones were built from tubes and looked it. `scripts/sculpt.ts` now describes each porter as smooth solid shapes that melt into each other: jaw, cheeks, ears, single clumps of hair, fingers, folded cloth. It turns them into one mesh each, removes everything hidden inside, and stores soft contact shadows. The result is one file, so the game does not have to compute it. No outside models are used.
+- **Backs come first.** Players look at each other from behind nearly all the time, so every porter got a different back: cape and crossed straps, long plait, hood with a map tube, bedroll and hat.
+- **Coats have bones of their own.** A front and a back flap follow the thighs. Without them the trousers came through the cloth at every step.
+- **More than forty new kinds of things along the road.** They have their own random numbers, so nothing older moved. Large things are solid, plants are not, and nothing stands on the path. The nearest grass was thinned by a quarter to pay for them.
+- **The storm is also felt at the edge of the screen.** Colours drain and frost creeps in, so nobody has to look back to know it is close.
+- **Four silent gestures.** Wave, dance, sit and point make no noise, so they are safe in the snowfield, where shouting is not.
+- **A skill called zerg was written and handed over as a file.** It is not part of this repository.

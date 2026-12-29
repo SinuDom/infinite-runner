@@ -8,19 +8,29 @@ Two to four friends push a bronze bell on a wooden cart up a mountain and hang i
 
 You need a computer with a keyboard and mouse, or a gamepad. One person clicks **Host** and shares the five-letter code or the link. The others click **Join**. No account and no microphone are needed.
 
+## How it plays
+
+Everybody grips a handle and pushes. Alone that is slow, so **heave together**: press Space on the beat and the cart surges. A **storm** follows you up the mountain. If it swallows the cart, the bell cracks, and a broken bell can only be reforged so often. On the way there is **trouble**: gales, rolling boulders, a loose wheel, a bird that steals tools. Somebody has to let go and deal with it. One porter may ride on the cart and steady the bell, but then a pair of hands is missing. Rest at the camp fires, buy upgrades with bronze scraps, stay quiet in the snow, and hang the bell in the temple.
+
+| Level | Storm | Reforging |
+|---|---|---|
+| Stroll | None | Always |
+| Climb | Follows you | Once |
+| Legend | Fast | Never |
+
 ## Controls
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
 | Move, look | W A S D, mouse | Sticks |
-| Jump, climb up | Space | A |
+| Jump, climb up, heave while pushing | Space | A |
 | Run | Shift | L3 |
 | Grip or release a handle | E | X |
 | Interact, take or place a tool | F | Y |
 | Brace | Right mouse button | LT |
 | Use or throw a tool | Left mouse button | RT |
 | Shove | Q | B |
-| Shout wheel | Hold C | LB |
+| Shouts and gestures | Hold C, or keys 1 to 0 | LB |
 | Ping | G or middle mouse button | RB |
 | Put the tool back | R | D-pad down |
 | Return to the last waystone | Hold T | D-pad up |
@@ -67,8 +77,8 @@ A direct connection is not possible between some networks, mostly in offices and
 | Command | What it checks |
 |---|---|
 | `npm run typecheck` | Types |
-| `npm run test:sim -- 4` | Bots play the whole mountain with 1 to 4 players. Add `45 -loud` for a run where the mountain keeps answering |
-| `npm run test:rules` | Push strength, zone reactions, upgrades, lost carts, room function |
+| `npm run test:sim -- 4` | Bots play the whole mountain with 1 to 4 players. Add `45 -loud` for a run where the mountain keeps answering, `skill=0.5` for a clumsy team, `level=2` for Legend |
+| `npm run test:rules` | Push strength, zone reactions, upgrades, lost carts, every kind of trouble, losing, room function |
 | `npm run test:returns` | Every waystone and camp gives the cart back safely |
 | `npm run test:scraps` | All 20 scraps can be reached |
 | `npm run test:online -- 4 150 2` | Real browsers play together with 150 ms delay and 2 percent loss. Needs Playwright and a running preview |
@@ -88,6 +98,7 @@ Add `?lag=150&loss=2` to the address to feel a bad connection yourself, and `?de
 | `src/net` | WebRTC, packets and the room client |
 | `src/game` | Camera, input, screens and the game loop |
 | `scripts/bake.ts` | Computes the mountain once and writes `public/world.bin` |
+| `scripts/sculpt.ts` | Shapes the four porters and writes `public/porters.bin` |
 
 All models, textures, sounds and music are made by the code in this repository. The fonts are Cabin and Marcellus (SIL Open Font Licence, see `public/font-licences.txt`). The code uses three.js (MIT) and Rapier (Apache 2.0).
 

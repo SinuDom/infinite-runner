@@ -24,7 +24,7 @@ export class Pipeline {
   private lights = [new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 800), new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1600)];
   private frame = 0; private lastFar = new THREE.Vector3(1e9, 0, 0); private lastSun = new THREE.Vector3();
   private down: THREE.ShaderMaterial; private blur: THREE.ShaderMaterial; private comp: THREE.ShaderMaterial; private rays: THREE.ShaderMaterial;
-  fade = { value: 0 }; flash = { value: 0 }; focusBlur = { value: 0 };
+  fade = { value: 0 }; flash = { value: 0 }; focusBlur = { value: 0 }; cold = { value: 0 };
   w = 1; h = 1;
 
   constructor(public gl: THREE.WebGLRenderer) {
@@ -33,7 +33,7 @@ export class Pipeline {
     this.blur = pass('uniform sampler2D t; uniform vec2 px; void main() { vec3 c = texture(t, vUv).rgb * 0.227; c += (texture(t, vUv + px * 1.385).rgb + texture(t, vUv - px * 1.385).rgb) * 0.316; c += (texture(t, vUv + px * 3.231).rgb + texture(t, vUv - px * 3.231).rgb) * 0.0703; o = vec4(c, 1.0); }', { t: { value: null }, px: { value: new THREE.Vector2() } });
     this.rays = pass('uniform sampler2D t, d; uniform vec2 sun; uniform float k; void main() { vec2 q = vUv, s = (sun - vUv) / 22.0 * 0.85; float a = 0.0, w = 1.0; float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5); q += s * j; for (int i = 0; i < 22; i++) { q += s; a += step(0.99999, texture(d, clamp(q, 0.0, 1.0)).r) * w; w *= 0.945; } float r = length((vUv - sun) * vec2(1.7, 1.0)); o = vec4(vec3(a / 13.0 * k * smoothstep(1.15, 0.1, r)), 1.0); }', { t: { value: null }, d: { value: null }, sun: { value: new THREE.Vector2() }, k: { value: 0 } });
     this.comp = pass(/* glsl */ `
-      uniform sampler2D t, b, r; uniform vec3 sunCol; uniform float fade, flash, bloom, soft; uniform vec2 px;
+      uniform sampler2D t, b, r; uniform vec3 sunCol; uniform float fade, flash, bloom, soft, cold, clock; uniform vec2 px;
       void main() {
         vec3 c = texture(t, vUv).rgb;
         if (soft > 0.01) { // gentle depth of field for portraits and the title
@@ -43,13 +43,18 @@ export class Pipeline {
         vec3 g = texture(b, vUv).rgb;
         c += g * bloom;
         c += sunCol * texture(r, vUv).r * 0.55;
+        if (cold > 0.004) { // the storm: colours drain, the edges close in and frost over
+          vec2 q = (vUv - 0.5) * vec2(1.1, 1.25); float a = atan(q.y, q.x), e = length(q) + 0.030 * sin(a * 9.0 + clock * 0.7) + 0.022 * sin(a * 23.0 - clock * 0.5) + 0.012 * sin(a * 61.0);
+          float l = dot(c, vec3(0.30, 0.55, 0.15)); c = mix(c, l * vec3(0.84, 0.92, 1.16), cold * 0.34);
+          c = mix(c, vec3(0.13, 0.15, 0.30), smoothstep(0.34, 0.86, e) * cold * 0.62); c = mix(c, vec3(0.66, 0.76, 0.95), (smoothstep(0.70, 0.715, e) * 0.30 + smoothstep(0.77, 0.78, e) * 0.35) * smoothstep(0.55, 1.0, cold));
+        }
         // Keep bright colours painterly: roll off instead of clipping.
         vec3 over = max(c - 0.86, 0.0); c = min(c, 0.86) + 0.14 * (1.0 - exp(-over / 0.14 * 0.9));
         c = mix(c, vec3(1.0, 0.96, 0.86), flash);
         c = mix(c, vec3(0.055, 0.06, 0.09), fade);
         float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
         o = vec4(c + (n - 0.5) / 255.0, 1.0);
-      }`, { t: { value: null }, b: { value: null }, r: { value: null }, sunCol: uni.uSunColor, fade: this.fade, flash: this.flash, bloom: { value: 0.55 }, soft: this.focusBlur, px: { value: new THREE.Vector2() } });
+      }`, { t: { value: null }, b: { value: null }, r: { value: null }, sunCol: uni.uSunColor, fade: this.fade, flash: this.flash, cold: this.cold, clock: uni.uTime, bloom: { value: 0.55 }, soft: this.focusBlur, px: { value: new THREE.Vector2() } });
     this.setQuality(QUALITY[2]);
   }
 

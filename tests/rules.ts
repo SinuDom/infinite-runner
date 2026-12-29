@@ -54,6 +54,21 @@ const parts: Record<string, () => Promise<void>> = {
     } ok(!worst, `${n} throws off the path, ${returned} returned by themselves, the rest lies within reach${worst}`);
     sim.command(0, { t: 'return' }); run(sim, 3); const w = sim.props.waystones[sim.S.ws]; ok(Math.hypot(sim.cart.x - w.cx, sim.cart.z - w.cz) < 1, '"Return to waystone" works from anywhere');
   },
+  async trouble() {
+    // Every kind of trouble starts, does what it threatens, and ends again.
+    const has = (k: string) => seen.some((e) => e.k === k), one = async (n = 3, at = 128) => { const q = await make(n, at); q.trouble.next = 9999; q.S.storm = at - 300; return q; };
+    { const q = await one(); grip(q); q.trouble.start('gale'); run(q, 9, () => push(q, [])); ok(has('gale') && has('blown') && q.S.gale === 0, 'gale: whoever does not brace is blown off, and it passes'); }
+    { const q = await one(); grip(q); q.trouble.start('gale'); run(q, 9, () => { push(q, []); q.on.forEach((p: any) => { p.input.b |= 4; }); }); ok(!has('blown') && has('stood'), 'gale: a team that braces stands'); }
+    { const q = await one(); q.trouble.start('wheel'); run(q, 3); ok(!!q.S.wheel && q.trouble.pace() < 0.7, `loose wheel: the cart is down to ${(q.trouble.pace() * 100).toFixed(0)}% until somebody fixes it`); }
+    { const q = await one(3, 262); q.trouble.start('rolls'); const n = q.S.rolls.length; run(q, 24); ok(n === 3 && has('rollhit') && q.S.rolls.length === 0 && q.S.bell < 100, `boulders: ${n} came down, the bell is at ${q.S.bell.toFixed(0)}, none is left`); }
+    { const q = await one(); q.trouble.start('thief'); run(q, 80); ok(has('stolen') && has('toolback') && !q.S.tools.some((t: any) => t.st === 'gone'), 'thief: takes a tool, and the tool always comes back'); }
+    { const q = await one(); q.trouble.start('thief'); run(q, 2.6); for (let i = 0; i < 4 && !has('shooed'); i++) { q.command(0, { t: 'shout', i: 0 }); run(q, 1.1); } ok(has('shooed') && !has('stolen'), 'thief: a shout in time sends it away'); }
+    { const q = await one(); q.trouble.start('clapper'); run(q, 6); ok(has('bong') && q.S.clapper > 0, 'loose clapper: it rings until somebody holds it'); }
+    { const q = await one(); q.noise = 0; const n0 = q.S.stats[0].shouts; q.command(0, { t: 'shout', i: 7 }); run(q, 0.2); ok(has('shout') && q.noise < 0.5 && q.S.stats[0].shouts === n0, 'gestures are silent'); seen.length = 0; run(q, 1.2); q.command(0, { t: 'shout', i: 99 }); q.command(0, { t: 'shout', i: 1.5 }); run(q, 0.2); ok(!has('shout'), 'an impossible gesture is ignored'); }
+    { const q = await one(); q.S.level = 1; q.S.storm = q.cartS + 20; run(q, 14); ok(has('swallowed') && has('bolts') && q.S.bell < 95, `inside the storm: lightning falls, the bell is at ${q.S.bell.toFixed(0)}`); }
+    { const q = await one(2); q.S.level = 1; q.S.forge = 1; q.damage(500); run(q, 5); ok(has('reforged') && q.S.phase === 'run' && q.S.forge === 0 && !q.S.lost, 'a broken bell is reforged while there is bronze'); q.damage(500); run(q, 5); ok(q.S.lost && q.S.phase === 'results' && has('lost'), 'after that the climb is lost'); }
+    { const q = await one(2); q.S.level = 0; q.S.forge = -1; for (let i = 0; i < 4; i++) { q.damage(900); run(q, 5); } ok(!q.S.lost && q.S.phase === 'run', 'Stroll can never be lost'); }
+  },
   async room() {
     let now = 1e6; const st = memoryStore(), call = async (b: any) => { const r = await handleRoom(new Request('http://x/api/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof b === 'string' ? b : JSON.stringify(b) }), st, now); return { s: r.status, ...(await r.json() as any) }; };
     ok((await call('{')).s === 400, 'room: a broken request is refused'); ok((await call({ a: 'join', code: 'ZZZZZ', v: 'x' })).s >= 400, 'room: an unknown code is refused'); ok((await call({ a: 'create', junk: 'x'.repeat(200000) })).s >= 400, 'room: a huge request is refused');

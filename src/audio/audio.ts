@@ -54,7 +54,7 @@ export class Sound {
   }
   shout(who: number, i: number, p: P3) {
     const S: [string, number, number, number, number][][] = [[['ua', 0.10, 1.1, 1.5, 0.7], ['o', 0.38, 1.9, 1.35, 1]], [['e', 0.09, 1.4, 1.6, 0.6], ['oa', 0.2, 2.0, 1.7, 1], ['a', 0.05, 1, 1, 0], ['o', 0.16, 1.7, 1.4, 0.9]], [['e', 0.13, 1.5, 1.8, 0.8], ['a', 0.02, 1, 1, 0], ['ao', 0.34, 2.2, 1.5, 1]], [['ae', 0.2, 1.7, 2.5, 1], ['i', 0.34, 2.5, 2.1, 1]], [], [['a', 0.10, 1.9, 1.7, 1], ['a', 0.05, 1, 1, 0], ['a', 0.10, 1.8, 1.55, 1], ['a', 0.05, 1, 1, 0], ['a', 0.10, 1.65, 1.4, 0.9], ['a', 0.05, 1, 1, 0], ['a', 0.14, 1.5, 1.2, 0.8]]];
-    if (i === 4) { this.burst(p, { type: 'highpass', f: 3600, d: 0.55, a: 0.06, g: 0.16, far: 40 }); return; } this.voice(who, p, S[i], 0.62, 40, i === 5 ? 0.3 : 0.12);
+    if (i > 5) return; if (i === 4) { this.burst(p, { type: 'highpass', f: 3600, d: 0.55, a: 0.06, g: 0.16, far: 40 }); return; } this.voice(who, p, S[i], 0.62, 40, i === 5 ? 0.3 : 0.12);
   }
 
   step(x: number, y: number, z: number, s: Surface, run: boolean) {

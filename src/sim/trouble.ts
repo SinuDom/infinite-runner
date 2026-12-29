@@ -11,7 +11,7 @@ import { PS, Tool, type Roll, type Shared, type Thief } from './types.ts';
 /** Stroll, Climb, Legend. */
 export const LEVELS = [
   { name: 'Stroll', text: 'No storm. The bell can always be reforged.', storm: 0, forge: -1, steep: 1, every: [80, 120], hurt: 1, heal: 40 },
-  { name: 'Climb', text: 'A storm follows you. The bell can be reforged twice.', storm: 0.64, forge: 2, steep: 0.66, every: [34, 56], hurt: 1.25, heal: 32 },
+  { name: 'Climb', text: 'A storm follows you. The bell can be reforged once.', storm: 0.70, forge: 1, steep: 0.66, every: [28, 46], hurt: 1.25, heal: 32 },
   { name: 'Legend', text: 'A fast storm, constant trouble, one bell.', storm: 0.9, forge: 0, steep: 0.55, every: [20, 34], hurt: 1.6, heal: 22 },
 ];
 /** Heaving: seconds between beats, and how far off the beat still counts. */

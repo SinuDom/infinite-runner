@@ -276,13 +276,21 @@ export class Porter {
     const T = this.actT, still = st === PS.Walk || st === PS.Sit;
     const swing = (len: number) => { const k = clamp01(T / len); return k < 1 ? Math.sin(k * Math.PI) : 0; };
     let R1 = 0;
-    if (this.act === 'shove' && T < 0.45) { const k = T < 0.12 ? -T / 0.12 : swing(0.45) * 1.2; hand[0].set(-0.16, 1.28, -0.22 - Math.max(0, k) * 0.38 + (k < 0 ? 0.18 : 0)); hand[1].set(0.16, 1.28, -0.22 - Math.max(0, k) * 0.38 + (k < 0 ? 0.18 : 0)); belly.x -= 0.25 * k; mood = 2; }
+    if (this.act === 'shove' && T < 0.45) { const k = T < 0.12 ? -T / 0.12 : swing(0.45) * 1.2; hand[0].set(-0.16, 1.28, -0.22 - Math.max(0, k) * 0.38 + (k < 0 ? 0.18 : 0)); hand[1].set(0.16, 1.28, -0.22 - Math.max(0, k) * 0.38 + (k < 0 ? 0.18 : 0)); belly.x -= 0.25 * k; P.z -= 0.20 * Math.max(0, k); P.y -= 0.05 * Math.max(0, k); foot[1].z -= 0.26 * Math.max(0, k); mood = 2; }
+    else if (this.act === 'stagger' && T < 0.62) { const k = 1 - T / 0.62, w = T * 17; for (const i of [0, 1]) { const s1 = i ? 1 : -1, a = w + i * 2.4; hand[i].lerp(V(s1 * (0.50 + Math.cos(a) * 0.10), 1.46 + Math.sin(a) * 0.34, Math.cos(a) * 0.30), Math.min(1, k * 2.4)); } belly.x += 0.36 * k; chest.z += Math.sin(w * 0.6) * 0.26 * k; head.x -= 0.25 * k; if (still) { P.y -= 0.06 * k; foot[0].y += Math.max(0, Math.sin(w * 0.7)) * 0.12; foot[1].y += Math.max(0, -Math.sin(w * 0.7)) * 0.12; } mood = 5; }
     else if (this.act === 'heave' && T < 0.42) { const k = Math.sin(clamp01(T / 0.42) * Math.PI), up = d.handle >= 0 ? 1 : 0.4; P.y -= 0.12 * k * up; P.z -= 0.10 * k * up; belly.x -= 0.30 * k * up; chest.x -= 0.16 * k; head.x += 0.42 * k; mood = 3; }
     else if (this.act === 'wedge' && T < 0.7 && st !== PS.Grip) { const k = swing(0.7); P.y = lerp(P.y, 0.52, k); belly.x -= 0.5 * k; hand[1].lerp(V(0.12, 0.12, -0.52), k); hand[0].lerp(V(-0.16, 0.42, -0.34), k); foot[1].z += 0.32 * k; }
     else if (this.act === 'throw' && T < 0.7) { const k = T / 0.7, a = k < 0.35 ? lerp(0, 1.9, k / 0.35) : lerp(1.9, -1.1, smoothstep(0.35, 0.6, k)); hand[1].set(0.26, 1.42 + Math.cos(a) * 0.42, 0.1 + Math.sin(a) * 0.46 - 0.15); chest.y -= Math.sin(a) * 0.5; }
     else if (this.act === 'take' && T < 0.35 && still) { const k = swing(0.35); hand[1].lerp(V(0.14, 1.12, -0.46), k); }
     else if (this.act === 'cheer' && T < 2.2) { const k = Math.min(1, (2.2 - T) * 3, T * 6), j = Math.abs(Math.sin(T * 8)); hand[0].lerp(V(-0.30, 1.98 + j * 0.05, -0.05), k); hand[1].lerp(V(0.30, 1.98 + j * 0.05, -0.05), k); if (st === PS.Walk) { P.y += j * 0.09 * k; foot[0].y += j * 0.10 * k; foot[1].y += j * 0.10 * k; } mood = 4; }
-    else if (this.act === 'shout' && T < 1.15) {
+    else if (this.act === 'shout' && this.actI > 5 && T < [2.0, 8, 14, 1.8][this.actI - 6] && st === PS.Walk && (this.sp < 0.7 || T < 0.2)) {
+      const g1 = this.actI - 6, D = [2.0, 8, 14, 1.8][g1], k = Math.min(1, T * 5, (D - T) * 4), b = T * 8.4, u1 = Math.sin(b), v1 = Math.sin(b * 0.5);
+      if (g1 === 0) { hand[1].lerp(V(0.36 + Math.sin(T * 11) * 0.13, 1.92, -0.10), k); chest.z -= 0.08 * k; head.z = 0.10 * k; mood = 4; } // Wave
+      else if (g1 === 1) { P.y += (Math.abs(u1) * 0.055 - 0.05) * k; P.x += v1 * 0.09 * k; belly.z += v1 * 0.16 * k; chest.z -= v1 * 0.22 * k; chest.y += u1 * 0.20 * k; head.z = v1 * 0.14 * k; const up1 = Math.floor(T / 1.5) % 2; for (const i of [0, 1]) { const s1 = i ? 1 : -1, o1 = i ? u1 : -u1; hand[i].lerp(up1 ? V(s1 * 0.30, 1.80 + o1 * 0.14, -0.16) : V(s1 * 0.40, 1.12 + o1 * 0.10, -0.22 - o1 * 0.12), k); foot[i].y += Math.max(0, i ? v1 : -v1) * 0.15 * k; foot[i].z -= Math.max(0, i ? v1 : -v1) * 0.10 * k; } mood = T % 3 > 1.5 ? 4 : 0; } // Dance
+      else if (g1 === 2) { P.y = lerp(P.y, 0.20, k); P.z += 0.04 * k; belly.x += 0.16 * k; for (const i of [0, 1]) { const s1 = i ? 1 : -1; foot[i].lerp(V(s1 * 0.17, foot[i].y + (i ? 0 : 0.02), -0.66 + i * 0.10), k); hand[i].lerp(V(s1 * 0.34, 0.12, 0.26), k); } head.x -= 0.10 * k; mood = T > 9 ? 1 : 0; } // Sit
+      else { hand[1].lerp(V(0.13, 1.50, -0.62), k); chest.y += 0.24 * k; head.y -= 0.1 * k; mood = 0; } // Point
+    }
+    else if (this.act === 'shout' && this.actI < 6 && T < 1.15) {
       const k = Math.min(1, T * 9, (1.15 - T) * 5), w = Math.sin(T * 15), free1 = st !== PS.Grip, L1 = (p: THREE.Vector3, i = 1) => hand[i].lerp(p, k * (free1 || i === 1 ? 1 : 0)); if (i6(this.actI)) R1 = 1;
       if (this.actI === 0) { L1(V(0.30, 1.30 + w * 0.05, -0.42 + w * 0.16)); chest.y += 0.2 * k; mood = 3; } // Pull!
       else if (this.actI === 1) { L1(V(0.20, 1.48, -0.54)); L1(V(-0.20, 1.48, -0.54), 0); mood = 3; belly.x += 0.1 * k; } // Stop!

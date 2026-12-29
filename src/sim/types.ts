@@ -4,7 +4,9 @@ export const TICK = 1 / 60;
 export const enum PS { Walk, Grip, Tumble, GetUp, Hang, PullUp, Ladder, Line, Sit, Dragged, Pant, Lost, BellRope, Ride }
 export const enum Tool { Rope, Wedge, Lantern, Pulley }
 export const TOOL_NAMES = ['Rope', 'Wedge', 'Lantern', 'Pulley'];
-export const SHOUTS = ['Pull!', 'Stop!', 'Let go!', 'Help!', 'Shhh!', 'Ha ha!'];
+export const SHOUTS = ['Pull!', 'Stop!', 'Let go!', 'Help!', 'Shhh!', 'Ha ha!', 'Wave', 'Dance', 'Sit', 'Point'];
+/** From here on the wheel holds silent gestures: they make no noise and scare nobody. */
+export const GESTURES = 6;
 
 export interface UpgradeInfo { name: string; price: number; text: string }
 export const UPGRADES: UpgradeInfo[] = [

@@ -227,6 +227,7 @@ export function paintMaterial(extra: Partial<ToonOpts> = {}): ToonMat {
         float b1 = smoothstep(0.34, 0.40, r.y) * (1.0 - smoothstep(0.62, 0.66, r.y)), b2 = smoothstep(-0.42, -0.36, r.y) * (1.0 - smoothstep(-0.12, -0.08, r.y));
         albedo = albedo * (0.80 + 0.55 * b1 + 0.18 * b2);
         specS = 0.7; rimS = 0.5;
+        float warm = smoothstep(0.25, 0.45, vColor.r - vColor.b); tintMul = mix(tintMul, vec3(1.35, 1.10, 0.80), warm); emit += vColor.rgb * 0.10 * warm; // bronze stays golden in the dark
       }
       ${extra.frag ?? ''}`,
   });

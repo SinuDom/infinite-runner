@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, clamp01, damp, dist3d, lerp, smoothstep } from '../core/math.ts';
 import { cartPoint, findAction, findHandle, type Action } from '../sim/actions.ts';
-import { PORTERS, PS, SHOUTS, type GameEvent, type World } from '../sim/types.ts';
+import { GESTURES, PORTERS, PS, SHOUTS, type GameEvent, type World } from '../sim/types.ts';
 import { BEAT, GALE } from '../sim/trouble.ts';
 import type { Props } from '../world/props.ts';
 import { bellIcon, CLOUD, SCRAP } from './icons.ts';
@@ -26,7 +26,7 @@ export class Hud {
     this.noise = document.createElement('canvas'); this.noise.id = 'noise'; this.noise.width = 260; this.noise.height = 52; r.append(this.noise); this.ring = document.createElement('canvas'); this.ring.width = this.ring.height = 96; this.ring.style.cssText = 'width:2.9em;height:2.9em;margin:-1.45em'; this.world.append(this.ring);
     this.scraps = el('fade hide', r, 'scraps'); this.scraps.innerHTML = SCRAP + '<span></span>'; this.zone = el('serif fade hide', r, 'zone'); this.line = el('fade hide', r, 'line'); this.note = el('fade hide', r, 'note'); this.waiting = el('serif fade hide', r, 'wait'); this.waiting.textContent = 'Waiting for host'; this.hold = el('fade hide', r, 'hold'); this.hold.innerHTML = '<span></span><b><i></i></b>';
     this.beat = document.createElement('canvas'); this.beat.id = 'beat'; this.beat.width = this.beat.height = 260; this.beat.className = 'fade hide'; r.append(this.beat); this.storm = el('fade hide', r, 'storm'); this.storm.innerHTML = CLOUD + '<span></span>'; this.alert = el('serif fade hide', r, 'alert'); this.alert.innerHTML = '<span></span><b><i></i></b>'; this.toasts = el('', r, 'toasts'); this.bellMark = el('mark bellmark hide', this.world); this.bellMark.innerHTML = bellIcon(8) + '<span></span>';
-    this.wheel = el('hide', r, 'wheel'); SHOUTS.forEach((s, i) => { const d = el('', this.wheel), a = (i / SHOUTS.length) * Math.PI * 2 - Math.PI / 2; d.innerHTML = `<b>${i + 1}</b>${s}`; d.style.left = Math.cos(a) * 6.0 + 'em'; d.style.top = Math.sin(a) * 5.2 + 'em'; });
+    this.wheel = el('hide', r, 'wheel'); SHOUTS.forEach((s, i) => { const d = el('', this.wheel), a = (i / SHOUTS.length) * Math.PI * 2 - Math.PI / 2; d.innerHTML = `<b>${(i + 1) % 10}</b>${s}`; if (i >= GESTURES) d.classList.add('quiet'); d.style.left = Math.cos(a) * 7.0 + 'em'; d.style.top = Math.sin(a) * 6.0 + 'em'; });
     for (let i = 0; i < 2; i++) { const p = el('prompt hide', this.world); p.innerHTML = '<span class="key"></span><span></span>'; this.prompts.push(p); } for (let i = 0; i < 4; i++) { const m = el('mark hide', this.world); m.innerHTML = '<i></i><span></span>'; this.marks.push(m); }
   }
   reset() { this.seen.clear(); this.taught.clear(); this.lines.length = 0; this.lineT = this.zoneT = this.noteT = this.scrapT = this.bellT = this.alertT = this.hit = this.miss = this.combo = 0; this.toasts.innerHTML = ''; this.bellV = 100; for (const b of this.bubbles) b.e.remove(); for (const b of this.pings) b.e.remove(); this.bubbles.length = this.pings.length = 0; }
@@ -40,7 +40,7 @@ export class Hud {
     if (e.k === 'teach') { if ((e.p === undefined || e.p === me) && !this.taught.has(e.a ?? e.s)) { this.taught.add(e.a ?? e.s); this.say(this.words(e.s, pad), HOT.has(e.a)); } }
     else if (e.k === 'deny' && e.p === me) this.tell(e.s); else if (e.k === 'scrap') this.scrapT = 3; else if (e.k === 'buy') this.scrapT = 3;
     else if (e.k === 'impact' && e.v > 1) this.jolt(); else if (e.k === 'break') { this.jolt(); } else if (e.k === 'reforged') this.tell(e.i < 0 ? 'The bell broke. It has been cast again at the last camp.' : e.i === 0 ? 'The bell was cast again. There is no bronze left for another time!' : `The bell was cast again. That works ${e.i === 1 ? 'one more time' : e.i + ' more times'}.`); else if (this.news(e, w, me)) { /* shown */ } else if (e.k === 'returned') this.tell('Back at the last waystone.');
-    else if (e.k === 'shout') this.bubble(e.p, SHOUTS[e.i]); else if (e.k === 'scream') this.bubble(e.p, 'Aaaah!'); else if (e.k === 'join' && e.p !== me && w.S.phase !== 'lobby') this.tell(`${w.S.players[e.p].name || 'A porter'} is here.`);
+    else if (e.k === 'shout') { if (e.i < GESTURES) this.bubble(e.p, SHOUTS[e.i]); } else if (e.k === 'scream') this.bubble(e.p, 'Aaaah!'); else if (e.k === 'join' && e.p !== me && w.S.phase !== 'lobby') this.tell(`${w.S.players[e.p].name || 'A porter'} is here.`);
     else if (e.k === 'ping') { const d = el('ping', this.world); d.innerHTML = '<i></i><span></span>'; for (const q of this.pings) if (q.p === e.p) q.t = 0; (d.firstChild as HTMLElement).style.background = PORTERS[w.S.players[e.p].porter].color; this.pings.push({ e: d, v: new THREE.Vector3(e.x, e.y, e.z), t: 6, p: e.p }); }
   }
   /** Who did what. Friends want to know whom to thank, and whom to blame. */

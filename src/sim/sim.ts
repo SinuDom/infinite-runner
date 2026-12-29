@@ -10,7 +10,7 @@ import { Mover, newMob, type Mob } from './mover.ts';
 import { Phys, quatYPR } from './phys.ts';
 import { GALE, galeAt, LEVELS, SEAT, Trouble } from './trouble.ts';
 import {
-  B, newStats, PS, SHOUTS, TICK, Tool, Up, UPGRADES, WS,
+  B, GESTURES, newStats, PS, SHOUTS, TICK, Tool, Up, UPGRADES, WS,
   type Cmd, type GameEvent, type Input, type PlayerDyn, type Shared, type ToolState, type Wolf, type World,
 } from './types.ts';
 
@@ -90,7 +90,7 @@ export class Sim implements World {
       tools: [0, 1, 2, 3].map(() => ({ st: 'hook', p: -1, x: 0, y: 0, z: 0, t: 0 }) as ToolState), rope: { cart: false, anchor: -1 }, wedge: false, tipped: false, runaway: false,
       lift: { frame: 0, line: false, y: 0, ph: 'idle', t: 0 }, ws: 0, wsMask: [0, 0], camp: -1, campMask: 0, inCamp: -1, scraps: 0, wallet: 0, open: 0, up: 0,
       aval: null, ice: { t: 0, broken: false }, end: { step: 0, t: 0, gripped: 0, swing: 0 }, stats: [0, 1, 2, 3].map(newStats), falls: 0, returning: 0, stuck: false, teach: [], code: '',
-      level: 1, storm: -999, forge: 2, lost: false, beat: { t: 0, combo: 0 }, wheel: null, thief: null, rolls: [], gale: 0, clapper: 0,
+      level: 1, storm: -999, forge: 1, lost: false, beat: { t: 0, combo: 0 }, wheel: null, thief: null, rolls: [], gale: 0, clapper: 0,
     };
     for (let i = 0; i < 4; i++) this.players.push(this.makePlayer(i));
     this.cart.place(0, 0, 0, 0);
@@ -201,9 +201,9 @@ export class Sim implements World {
       case 'shout': {
         if (p.shoutCd > 0 || !Number.isInteger(c.i) || !(c.i >= 0 && c.i < SHOUTS.length)) break;
         p.shoutCd = 1;
-        S.stats[id].shouts++;
+        if (c.i < GESTURES) S.stats[id].shouts++;
         this.emit('shout', { p: id, i: c.i, x: p.x, y: p.y + 1.6, z: p.z });
-        if (c.i !== 4) {
+        if (c.i !== 4 && c.i < GESTURES) {
           this.addNoise(10, p.x, p.y, p.z);
           const w = this.wolves.filter((q) => q.st < WS.Drag && dist2d(q, p) < 9).sort((a, b) => dist2d(a, p) - dist2d(b, p))[0];
           if (w) this.scare(w);

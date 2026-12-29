@@ -27,6 +27,8 @@ import { toonMaterial, type ToonMat } from './toon.ts';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export type Surface = 'grass' | 'wood' | 'stone' | 'snow' | 'ice' | 'water' | 'dirt';
 
+/** Held handles shine in the colour of whoever holds them. */
+const GRIPS = [[1, 0.46, 0.16], [0.16, 0.86, 0.80], [0.80, 0.40, 0.95], [1, 0.80, 0.22]];
 export class Actors {
   cart: CartModel; porters: Porter[] = []; wolves: WolfModel[] = []; P: Particles; birds: Birds; rocks: Rocks; aval: Avalanche; ice: IceCracks; trail = new Trail(); weather: Weather; flames: Flames; storm: Storm; rolling: Rolling; thief: ThiefBird; gale = 0;
   tools: THREE.Object3D[] = []; private tm: ReturnType<typeof toolModels>; private ropes: { tie: Rope; line: Rope; line2: Rope; bell: Rope; toss: Rope }; private ropeMat: ToonMat; private toss: { a: number; b: THREE.Vector3; t: number } = null;
@@ -100,7 +102,7 @@ export class Actors {
     const e = S.end; this.bellLift = e.step >= 3 ? TOWER.hook : S.lift.frame === 3 ? lerp(this.bellLift, S.lift.y, damp(12, dt)) : 0; sc.bell.position.y = 2.44 + this.bellLift; sc.edge.visible = S.tipped; sc.edge.scale.setScalar(1 + 0.012 * Math.sin(time * 5));
     if (e.step >= 3) { const k = e.step >= 4 ? 0.34 * Math.exp(-Math.max(0, e.t - 0.5) * 0.09) * (e.t > 0.5 ? 1 : 0) : this.swing * 0.16; sc.bell.rotation.z = Math.sin((e.step >= 4 ? e.t - 0.5 : time) * 2.6) * k; sc.clapper.rotation.z = -Math.sin((e.step >= 4 ? e.t - 0.5 : time) * 2.6 - 0.6) * k * 1.6; } this.swing = Math.max(0, this.swing - dt * 0.25);
     const active = S.players.filter((p) => p.on), taken = w.players.filter((p) => S.players[p.id]?.on && p.st === PS.Grip).map((p) => p.handle), mine = w.players[me];
-    for (let i = 0; i < 4; i++) { const h = cartPoint(c, HANDLES[i].x, 0.5, HANDLES[i].z), near = mine && dist3d(mine, h) < 9, free = !taken.includes(i) && !S.lift.line && !S.tipped && e.step === 0; sc.setGlow(i, free ? (S.runaway ? 0.25 : near ? 1 : 0.45) : 0, S.runaway ? V(1, 0.3, 0.15) : V(1, 0.80, 0.42)); }
+    for (let i = 0; i < 4; i++) { const h = cartPoint(c, HANDLES[i].x, 0.5, HANDLES[i].z), near = mine && dist3d(mine, h) < 9, free = !taken.includes(i) && !S.lift.line && !S.tipped && e.step === 0; const by = free ? undefined : w.players.find((p) => S.players[p.id]?.on && p.st === PS.Grip && p.handle === i); if (by) { const c0 = GRIPS[S.players[by.id].porter]; sc.setGlow(i, by.my > 0.3 ? 0.85 : by.my < -0.3 ? 0.7 : 0.28, V(c0[0], c0[1], c0[2])); } else sc.setGlow(i, free ? (S.runaway ? 0.25 : near ? 1 : 0.45) : 0, S.runaway ? V(1, 0.3, 0.15) : V(1, 0.80, 0.42)); }
     // ---------------------------------------------------------------- porters
     this.porters.forEach((q) => { q.act; }); const shown = new Set<number>(); this.drives.length = 0;
     for (const p of w.players) {
@@ -201,7 +203,7 @@ export class Actors {
     const all = (f: (p: Porter, id: number) => void) => S.players.forEach((q) => q.on && f(this.porters[q.porter], q.id)), dust = (x: number, y: number, z: number) => this.dust(this.surface(x, y, z));
     switch (e.k) {
       case 'shove': por(e.p).play('shove'); break;
-      case 'shoved': case 'bonk': P.burst(K.Star, at, 5, 2, 1, [0.13, 0.02], 0.5, 0xfff3c0); por(e.p).face(3, 0.6); break;
+      case 'shoved': case 'bonk': por(e.p).play('stagger'); P.burst(K.Star, at, 10, 2.4, 1.6, [0.16, 0.02], 0.6, 0xfff3c0); por(e.p).face(3, 0.6); break;
       case 'kneel': por(e.p).play('wedge'); break;
       case 'hup': por(e.p).play('heave'); break;
       case 'surge': for (const x of [-0.86, 0.86]) P.burst(K.Puff, cartPoint(w.cart, x, 0.1, 1.3), 3 + e.v, 1.6, 0.9, [0.14, 0.55 + e.v * 0.06], 0.7, dust(at.x, at.y - 1, at.z), { a: 0.7 }); if (e.v > 2) P.burst(K.Star, cartPoint(w.cart, 0, 1.3, 1.4), 3 + e.v * 2, 2.2, 2.2, [0.14, 0.02], 0.7, [0xffd27a, 0xffeeb8], {}, 0.8); break;
