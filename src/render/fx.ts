@@ -127,13 +127,18 @@ export class Rocks {
   }
 }
 
+/** Snow clod: a ball with soft dents and broken corners. */
+function lump() {
+  const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, v = V(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const a = noise2(v.x * 1.7 + 5, v.y * 1.7 + v.z * 1.3, 3), b = noise2(v.z * 3.6, v.x * 3.2 + v.y * 2.8 + 9, 5); v.multiplyScalar(0.72 + a * 0.42 + b * 0.24); p.setXYZ(i, v.x, v.y, v.z); }
+  const n = new Map<string, THREE.Vector3>(), key = (i: number) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`; g.computeVertexNormals(); const q = g.attributes.normal; for (let i = 0; i < p.count; i++) { const k = key(i), s = n.get(k) ?? V(); s.add(v.fromBufferAttribute(q, i)); n.set(k, s); } for (let i = 0; i < p.count; i++) { v.copy(n.get(key(i))).normalize(); q.setXYZ(i, v.x, v.y, v.z); } return g;
+}
 /** A rolling wall of snow. Its front follows the same line the rules use. */
 export class Avalanche {
-  mesh: THREE.InstancedMesh; private N = 260; private R: number[][] = [];
+  mesh: THREE.InstancedMesh; private N = 420; private R: number[][] = [];
   constructor(scene: THREE.Object3D, private t: Terrain, private A: { dx: number; dz: number; ox: number; oz: number; speed: number; warn: number }) {
-    const r = rng(77); for (let i = 0; i < this.N; i++) this.R.push([(r() - 0.5) * 100, r() * r() * 26, 1.3 + r() * 2.6, r() * TAU, r()]);
+    const r = rng(77); for (let i = 0; i < this.N; i++) this.R.push([(r() - 0.5) * 100, r() * r() * 26, i % 3 ? 0.55 + r() * 1.1 : 1.3 + r() * 1.7, r() * TAU, r()]);
     const m = toonMaterial({ name: 'avalanche', rim: 0.2, edge: 0.0, frag: 'float q = nz(wp.xz * 0.05 + vSeed + uTime * 0.05).g; n = normalize(n + (vec3(q, nz(wp.xy * 0.06 + uTime * 0.03).r, nz(wp.yz * 0.05).b) - 0.5) * 1.3); albedo = vec3(0.92, 0.95, 1.0); tintMul = vec3(1.25, 1.25, 1.2); haze = 0.8;' });
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), m, this.N); this.mesh.frustumCulled = false; this.mesh.userData.cast = true; this.mesh.visible = false; scene.add(this.mesh);
+    this.mesh = new THREE.InstancedMesh(lump(), m, this.N); this.mesh.frustumCulled = false; this.mesh.userData.cast = true; this.mesh.visible = false; scene.add(this.mesh);
   }
   /** age: seconds since the noise broke the slope. */
   update(age: number, on: boolean, P: Particles, dt: number) {
@@ -143,7 +148,7 @@ export class Avalanche {
       const w = Math.sin(r[3] + age * 2) * 1.2, lead = noise2(r[0] * 0.12, 3.3, 9) * 5, k = age < A.warn ? Math.min(d, -36 + r[4] * 6 + age * 1.5) - r[1] * 0.5 : d - r[1] + lead + w, x = A.ox + A.dx * k + px * r[0], z = A.oz + A.dz * k + pz * r[0], n = -z;
       const inside = clamp01((n - 538) / 8) * clamp01((632 - n) / 10) * clamp01((x + 62) / 8) * clamp01((72 - x) / 8), s = r[2] * grow * end * inside * (1 - r[1] / 42) * (1 + 0.15 * Math.sin(age * 5 + r[3]));
       const y = this.t.height(x, z); e.set(age * 1.6 + r[3], r[3], 0); q.setFromEuler(e); this.mesh.setMatrixAt(i, m.compose(V(x, y + s * 0.55, z), q, V(s, s * 0.9, s)));
-      if (s > 1 && Math.random() < dt * 1.1 && P) P.add(K.Puff, { x: x + A.dx * 2, y: y + s, z: z + A.dz * 2 }, [A.dx * 9, 2.5 + Math.random() * 2, A.dz * 9], [1.4, 4.2], 1.6, 0xf2f6ff, { a: 0.75 });
+      if (s > 1 && Math.random() < dt * 1.5 && P) P.add(K.Puff, { x: x + A.dx * 2, y: y + s, z: z + A.dz * 2 }, [A.dx * 9, 2.5 + Math.random() * 2, A.dz * 9], [1.2, 4.6], 1.7, 0xf2f6ff, { a: 0.7 });
     }); this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
@@ -155,9 +160,9 @@ export class IceCracks {
     const g = new THREE.CircleGeometry(5.5, 40); g.rotateX(-Math.PI / 2);
     this.mesh = new THREE.Mesh(g, mat('out vec2 vU; out vec3 vW; void main() { vU = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', /* glsl */ `
       uniform float uK, uHole; in vec2 vU; in vec3 vW;
-      void main() { float r = length(vU), a = atan(vU.y, vU.x); vec2 j = (nz(vU * 0.045).rg - 0.5) * 2.2; float line = 1.0, rr = r + j.x * 0.8;
-        for (int i = 0; i < 9; i++) { float b = float(i) * 0.698 + 0.3 * sin(float(i) * 4.1), d = abs(sin((a - b) * 0.5 + j.x * 0.13)) * r * 2.0; line = min(line, d / (0.7 + 0.06 * r)); }
-        line = min(line, abs(rr - 1.7) * 1.2); line = min(line, abs(rr - 3.1) * 1.2 + step(uK, 0.6)); float w = 0.05 + 0.05 * uK, reach = uK * 5.6;
+      void main() { float r = length(vU), a = atan(vU.y, vU.x); vec2 j = (nz(vU * 0.045).rg - 0.5) * 2.2 + (nz(vU * 0.21).gb - 0.5) * 0.9; float line = 1.0, rr = r + j.x * 1.1;
+        for (int i = 0; i < 9; i++) { float b = float(i) * 0.698 + 0.3 * sin(float(i) * 4.1), d = abs(sin((a - b) * 0.5 + j.x * 0.16 + (nz(vec2(r * 0.16, b)).r - 0.5) * 0.5)) * r * 2.0; line = min(line, d / (0.7 + 0.06 * r)); }
+        line = min(line, abs(rr - 1.7) * 1.2); line = min(line, abs(rr - 3.1) * 1.2 + step(uK, 0.6)); float w = (0.022 + 0.022 * uK) * (0.6 + 0.9 * nz(vU * 0.13).b), reach = uK * 5.6;
         float c = (1.0 - smoothstep(w, w * 1.7, line)) * (1.0 - smoothstep(reach - 0.5, reach, r)); float h = (1.0 - smoothstep(2.55, 2.62, rr + 0.3 * sin(a * 7.0))) * uHole;
         vec3 col = mix(vec3(0.95, 0.99, 1.0) * (uTint + 0.55), vec3(0.03, 0.09, 0.17), h); if (max(c, h) < 0.03) discard; o = vec4(col, max(c * 0.95 * (1.0 - h), h * 0.96)); }`, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }, this.u));
     this.mesh.visible = false; this.mesh.renderOrder = 2; scene.add(this.mesh);

@@ -33,5 +33,5 @@ export class RtcLink implements Link {
   private line = 0;
   send(m: any) { const s = JSON.stringify(m), go = () => { if (this.r.readyState === 'open') try { this.r.send(s); } catch { /* closing */ } }; if (!FAKE.lag) return go(); const at = Math.max(this.line, performance.now() + FAKE.lag / 2 + (Math.random() * 100 < FAKE.loss ? FAKE.lag : 0)); this.line = at; setTimeout(go, at - performance.now()); }
   fast(b: ArrayBuffer) { if (FAKE.loss && Math.random() * 100 < FAKE.loss) return; this.later(() => { if (this.f.readyState === 'open' && this.f.bufferedAmount < 40000) try { this.f.send(b); } catch { /* closing */ } }); }
-  close() { this.dead = true; this.open = false; clearTimeout(this.lost); setTimeout(() => { try { this.pc.close(); } catch { /* already closed */ } }, 60); }
+  close() { this.dead = true; this.open = false; clearTimeout(this.lost); setTimeout(() => { try { this.pc.close(); } catch { /* already closed */ } }, 500); }
 }

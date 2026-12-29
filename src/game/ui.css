@@ -43,8 +43,8 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 
 /* ---------- screens */
 .screen { position: absolute; inset: 0; }
-.screen.shade { background: linear-gradient(90deg, rgba(36,48,66,.62), rgba(36,48,66,.30) 55%, rgba(36,48,66,.08)); }
-.screen.shade.mid { background: radial-gradient(ellipse at 50% 50%, rgba(36,48,66,.66), rgba(36,48,66,.34)); }
+.screen.shade { background: linear-gradient(90deg, rgba(30,41,58,.86), rgba(30,41,58,.72) 34%, rgba(30,41,58,.22) 66%, rgba(30,41,58,.06)); }
+.screen.shade.mid { background: radial-gradient(ellipse at 50% 50%, rgba(30,41,58,.80), rgba(30,41,58,.58)); }
 .screen > .col { position: absolute; left: 7%; top: 50%; transform: translateY(-50%); max-height: 94%; min-width: 22em; }
 #title h1 { font-size: 6.4em; line-height: .98; letter-spacing: .015em; }
 #title p.sub { font-size: 1.24em; margin: .7em 0 2.1em .2em; }
@@ -54,7 +54,7 @@ button { font: inherit; color: var(--ink); background: none; border: 0; text-sha
 .menu button::before { content: ''; position: absolute; left: -.62em; top: 50%; width: .4em; height: .4em; background: var(--gold); transform: translateY(-50%) rotate(45deg) scale(0); transition: transform .12s; }
 .menu button:hover:not(:disabled), .menu button:focus-visible { transform: translateX(.35em); outline: none; }
 .menu button:hover:not(:disabled)::before, .menu button:focus-visible::before { transform: translateY(-50%) rotate(45deg) scale(1); }
-button:disabled { opacity: .42; cursor: default; }
+button:disabled { opacity: .62; cursor: default; }
 button:focus { outline: none; }
 .small button:focus-visible, .tabs button:focus-visible, .bench button:focus-visible, .porters button:focus-visible, .big:focus-visible, .row button:focus-visible { outline: .14em solid var(--ink); outline-offset: .2em; border-radius: .4em; }
 h2 { font-family: Marcellus, Georgia, serif; font-weight: 400; font-size: 3em; margin-bottom: .45em; }

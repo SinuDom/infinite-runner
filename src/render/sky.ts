@@ -32,7 +32,7 @@ export function makeSky(): THREE.Mesh {
           float tw = 0.75 + 0.25 * sin(uTime * (1.0 + h.g * 3.0) + h.b * 40.0);
           col += vec3(0.85, 0.92, 1.0) * step(0.90, h.a) * smoothstep(0.05 + 0.07 * h.g, 0.02, r) * (0.45 + 0.75 * h.r) * uStars * tw * smoothstep(0.02, 0.2, up);
           float band = 1.0 - smoothstep(0.0, 0.34, abs(dot(d, normalize(vec3(0.75, 0.35, 0.55)))));
-          col += vec3(0.10, 0.13, 0.24) * band * smoothstep(0.40, 0.75, nz(s * 0.6).r) * uStars;
+          col += vec3(0.10, 0.13, 0.24) * band * smoothstep(0.42, 0.66, dot(vec3(nz(d.yz * 0.55 + 0.2).r, nz(d.xz * 0.55).r, nz(d.xy * 0.55 + 0.6).r), a * a)) * uStars;
         }
         // Sun or moon.
         float ang = acos(clamp(dot(d, uSunDir), -1.0, 1.0));
