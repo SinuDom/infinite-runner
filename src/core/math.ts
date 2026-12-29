@@ -70,3 +70,4 @@ export function ridged(x: number, y: number, oct = 4, seed = 0) {
   }
   return s;
 }
+export const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

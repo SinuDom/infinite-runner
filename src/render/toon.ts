@@ -1,6 +1,6 @@
 /** The painterly two-band surface from the art direction, as one material factory for every object. */
 import * as THREE from 'three';
-import { GRID } from '../world/layout.ts';
+import { GRID, ROOF } from '../world/layout.ts';
 import { uni } from './env.ts';
 
 const f = (n: number) => (Number.isInteger(n) ? n + '.0' : String(n));
@@ -13,14 +13,19 @@ uniform vec3 uCam, uSunDir, uSunColor, uTint, uHaze, uHor, uZen;
 uniform vec4 uWind, uFocus, uShadowOn, uTrailPos, uWave, uLantern;
 uniform vec4 uLights[6];
 uniform vec3 uLightCol[6];
-uniform sampler2D uNoise, uM1, uM2, uTrail;
+uniform sampler2D uNoise, uM1, uM2, uTrail, uRoof;
 vec2 gridUv(vec2 p) { return (p - vec2(${f(GRID.x0)}, ${f(GRID.z0)}) + 0.5) / vec2(${f(GRID.nx)}, ${f(GRID.nz)}); }
 vec4 mask1(vec2 p) { return texture(uM1, gridUv(p)); }
 vec4 mask2(vec2 p) { return texture(uM2, gridUv(p)); }
 vec4 nz(vec2 p) { return texture(uNoise, p); }
 float caveAt(vec3 p) {
   float zone = step(-552.0, p.z) * step(p.z, -444.0);
-  return zone * smoothstep(0.25, 0.75, mask2(p.xz).g) * (1.0 - smoothstep(98.0, 104.0, p.y));
+  if (zone < 0.5) return 0.0;
+  // Only what lies below the ceiling is dark, not the hill on top of it.
+  vec2 r = texture(uRoof, (p.xz - vec2(${f(ROOF.x0)}, ${f(ROOF.z0)}) + ${f(ROOF.cell / 2)}) / vec2(${f(ROOF.nx * ROOF.cell)}, ${f(ROOF.nz * ROOF.cell)})).rg;
+  // From far outside, an opening is only a shaded hollow in the haze.
+  float away = mix(1.0 - smoothstep(45.0, 130.0, distance(p, uCam)), 1.0, uFocus.w);
+  return away * smoothstep(0.25, 0.75, mask2(p.xz).g) * smoothstep(0.2, 0.8, r.g) * (1.0 - smoothstep(0.15, 0.8, p.y - r.r));
 }
 `;
 
@@ -127,7 +132,7 @@ vec3 hazeOver(vec3 col, vec3 wp, float amount) {
   vec3 air = mix(uHaze, uHor, smoothstep(700.0, 2600.0, dist) * 0.55) + uSunColor * glow;
   float cv = caveAt(wp);
   if (cv > 0.0) { // cold, faint mist: pillars stand in front of it as dark shapes
-    vec3 deep = mix(vec3(0.030, 0.072, 0.098), vec3(0.052, 0.115, 0.150), smoothstep(10.0, 70.0, dist));
+    vec3 deep = mix(vec3(0.055, 0.118, 0.155), vec3(0.095, 0.205, 0.250), smoothstep(10.0, 70.0, dist));
     air = mix(air, deep, cv * mix(0.75, 1.0, uFocus.w)); k = mix(k, 1.0 - exp(-max(dist - 5.0, 0.0) * 0.028), cv);
   }
   return mix(col, air, k);
@@ -142,7 +147,7 @@ vec3 toon(vec3 albedo, vec3 n, vec3 wp, float edge, float rimS, float specS, flo
   vec3 dark = uTint * tintMul * (0.80 + 0.28 * (0.5 + 0.5 * n.y));
   // Deep in the cave only shapes close to the player can be made out.
   float near = 1.0 - smoothstep(1.5, 5.5, distance(wp, uFocus.xyz));
-  dark *= mix(1.0, 0.13 + near * 0.42, cave);
+  dark = mix(dark, vec3(0.135, 0.190, 0.265) * (0.70 + 0.45 * (0.5 + 0.5 * n.y)) * (1.0 + near * 1.5), cave);
   dark *= mix(0.62, 1.0, ao);
   vec3 col = albedo * mix(dark, uSunColor * 1.08 * mix(0.86, 1.0, ao), lit);
   float facing = 1.0 - max(dot(n, v), 0.0);

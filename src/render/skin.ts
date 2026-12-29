@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TAU } from '../core/math.ts';
 
 export type P3 = [number, number, number];
-export interface Ring { c: P3; rx: number; rz: number; b: [number, number, number]; col: number; k?: number; tilt?: number; uv?: boolean }
+export interface Ring { c: P3; rx: number; rz: number; b: [number, number, number]; col: number; k?: number; tilt?: number; fold?: number; legs?: number }
 const rgb = (h: number) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 
 export class SkinBuilder {
@@ -17,7 +17,7 @@ export class SkinBuilder {
       up.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
       X.copy(px).addScaledVector(up, -px.dot(up)).normalize(); Z.crossVectors(X, up); px = X.clone();
       const row: THREE.Vector3[] = [];
-      for (let s = 0; s < sides; s++) { const q = (s / sides) * TAU, c = Math.cos(q) * r.rx, d = Math.sin(q) * r.rz; row.push(new THREE.Vector3(r.c[0] + X.x * c + Z.x * d, r.c[1] + X.y * c + Z.y * d + (r.tilt ?? 0) * d, r.c[2] + X.z * c + Z.z * d)); }
+      for (let s = 0; s < sides; s++) { const q = (s / sides) * TAU, fo = 1 + (r.fold ?? 0) * Math.cos(q * 7 + 0.6) , c = Math.cos(q) * r.rx * fo, d = Math.sin(q) * r.rz * fo; row.push(new THREE.Vector3(r.c[0] + X.x * c + Z.x * d, r.c[1] + X.y * c + Z.y * d + (r.tilt ?? 0) * d, r.c[2] + X.z * c + Z.z * d)); }
       P.push(row);
     });
     const nrm = P.map((row, i) => row.map((_, s) => {
@@ -25,7 +25,7 @@ export class SkinBuilder {
       const n = v.cross(u).normalize(), o = row[s].clone().sub(new THREE.Vector3(...rings[i].c));
       return n.dot(o) < 0 ? n.negate() : n;
     }));
-    const put = (i: number, s: number, src: Ring) => { const p = P[i][s % sides], n = nrm[i][s % sides]; this.vert(p, n, rings[i].b, src.col, src.k ?? 0, s / sides, i); return this.pos.length / 3 - 1; };
+    const put = (i: number, s: number, src: Ring) => { const p = P[i][s % sides], n = nrm[i][s % sides]; const R = rings[i], bb: P3 = R.legs ? [R.b[0], p.x < 0 ? 11 : 14, R.legs * Math.min(1, Math.abs(p.x) / 0.10)] : R.b; this.vert(p, n, bb, src.col, src.k ?? 0, s / sides, i); return this.pos.length / 3 - 1; };
     for (let i = 0; i < N - 1; i++) for (let s = 0; s < sides; s++) {
       const a = put(i, s, rings[i]), b = put(i, s + 1, rings[i]), c = put(i + 1, s, rings[i]), d = put(i + 1, s + 1, rings[i]);
       this.tri(a, c, b); this.tri(b, c, d);

@@ -315,7 +315,7 @@ export function buildProps(t: Terrain): Props {
     const p = sampleAt(s);
     if (p.bridge || p.w > 9 || (p.R[0] === 'wall' && p.R[1] < 1) || p.cave) continue;
     const b = beside(s, p.w / 2 + 0.5 + (p.R[0] === 'drop' ? 0 : R() * 0.8));
-    if (Math.abs(G(b.x, b.z) - p.y) > 1) continue;
+    if (Math.abs(G(b.x, b.z) - p.y) > 1 || hypot(b.x - LAKE.e, b.z + LAKE.n) < LAKE.r + 1) continue;
     P.cairns.push({ x: b.x, y: G(b.x, b.z) - 0.03, z: b.z, yaw: R() * 6, s: 0.8 + R() * 0.4, v: 0 });
   }
 

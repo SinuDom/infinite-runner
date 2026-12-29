@@ -20,7 +20,7 @@ export const FORCE = [0, 1800, 900, 650, 520];
 const S_ = {
   gate: routeS(0, 0, 30), snow: routeS(-40, 91, 555), trav2: routeS(45, 106, 600), lake0: routeS(57, 106, 614), steps: routeS(0, 114, 725),
   shelf: routeS(60, 52, 395), lift2: routeS(88, 62, 418), court: routeS(0, 152, 860), flight2a: routeS(0, 126, 772), flight2b: routeS(0, 140, 810),
-  bridge1: routeS(10, 3, 95), cave: routeS(65, 80, 455),
+  bridge1: routeS(10, 3, 95), cave: routeS(65, 80, 455), hall: routeS(35, 74, 470), exit: routeS(-45, 90, 540),
 };
 export const SPOTS = S_;
 /** Downhill direction of the avalanche slope, x and z. */
@@ -32,6 +32,7 @@ interface P extends PlayerDyn {
   shoutCd: number; shoveCd: number; sup: number; pushV: { x: number; z: number; t: number };
   edge: { x: number; y: number; z: number; yaw: number } | null;
   tumbleT: number; hit: number; screamed: boolean; ringT: number; pz: number; mover: Mover; dragBy: number; away: number;
+  claim: { x: number; y: number; z: number; age: number } | null;
 }
 
 export class Sim implements World {
@@ -84,7 +85,7 @@ export class Sim implements World {
     return {
       id, x: a, y, z, yaw: mob.yaw, vx: 0, vy: 0, vz: 0, st: PS.Walk, t: 0, handle: -1, stam: 100, ground: true, mx: 0, my: 0, b: 0,
       mob, input: { mx: 0, my: 0, yaw: 0, b: 0 }, rest: 0, runlock: false, act: null, shoutCd: 0, shoveCd: 0, sup: 0, pushV: { x: 0, z: 0, t: 0 }, edge: null,
-      tumbleT: 0, hit: 0, screamed: false, ringT: -9, pz: 0, mover: new Mover(this.phys), dragBy: -1, away: 0,
+      tumbleT: 0, hit: 0, screamed: false, ringT: -9, pz: 0, mover: new Mover(this.phys), dragBy: -1, away: 0, claim: null,
     };
   }
 
@@ -142,6 +143,7 @@ export class Sim implements World {
     const S = this.S;
     return { v: 1, camp: S.camp, time: S.time, up: S.up, scraps: S.scraps, wallet: S.wallet, bell: S.bell, best: S.best, falls: S.falls };
   }
+  dispose() { this.phys.world.free(); }
   get on() { return this.players.filter((p) => this.S.players[p.id].on); }
   get cartS() { return ROUTE[this.ri].s; }
 
@@ -542,6 +544,13 @@ export class Sim implements World {
         let wx = gustV.x * 1.7, wz = gustV.z * 1.7;
         if (p.pushV.t > 0) { p.pushV.t -= dt; m.vx = p.pushV.x; m.vz = p.pushV.z; wx = m.vx; wz = m.vz; }
         const fell = p.mover.step(m, i, dt, run, slow * ice, wx, wz);
+        // A guest walks on their own screen first. The host follows as long as the spot is believable.
+        const cl = p.claim;
+        if (cl && p.pushV.t <= 0) {
+          cl.age += dt;
+          const dx = cl.x - m.x, dy = cl.y - m.y, dz = cl.z - m.z, d = Math.hypot(dx, dy, dz);
+          if (cl.age < 0.4 && d > 0.02 && d < 1.6) { const k = d < 0.5 ? 0.25 : 0.12, g = m.ground; p.mover.move(m, dx * k, m.ground ? 0 : dy * k, dz * k, g); }
+        }
         // The free rope end keeps its holder on the leash.
         if (S.rope.cart && S.tools[Tool.Rope].st === 'held' && S.tools[Tool.Rope].p === p.id) {
           const r = c.at(RING.x, RING.y, RING.z), dx = m.x - r.x, dz = m.z - r.z, d = hypot(dx, dz), L = ropeLength(this);

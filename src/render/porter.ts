@@ -12,6 +12,7 @@ const BIND: P3[] = [
   [-0.185, 1.40, 0.01], [-0.215, 1.13, 0.01], [-0.225, 0.89, 0.0], [0.185, 1.40, 0.01], [0.215, 1.13, 0.01], [0.225, 0.89, 0.0],
   [-0.095, 0.90, 0], [-0.10, 0.49, 0], [-0.10, 0.09, 0.0], [0.095, 0.90, 0], [0.10, 0.49, 0], [0.10, 0.09, 0.0],
 ];
+const HEAD = 1.17;
 const UA = 0.272, FA = 0.242, TH = 0.41, SH = 0.40;
 
 export interface Look { scale: number; bulk: number; belly: number; shoulder: number; skin: number; hair: number; main: number; light: number; tunic: number; trouser: number; brow: number; iris: number }
@@ -70,12 +71,18 @@ function body(i: number, L: Look) {
   const DARK = 0x4a362b, LEATHER = 0x7d543a, STRAP = 0x6a4630, CUFF = 0xcdb68e;
   // Trunk: skirted tunic, belt, chest.
   const R = (y: number, rx: number, rz: number, b0: number, b1: number, t: number, col: number, z = 0, k = 0): Ring => ({ c: [0, y, z], rx, rz, b: [b0, b1, t], col, k });
+  const F = (r: Ring, fold: number, legs = 0): Ring => ({ ...r, fold, legs });
   b.hose([
-    R(0.66, 0.215 * w, 0.175 * w, 0, 0, 0, L.main), R(0.675, 0.222 * w, 0.182 * w, 0, 0, 0, L.main), R(0.71, 0.212 * w, 0.172 * w, 0, 0, 0, L.tunic), R(0.82, 0.190 * w, 0.152 * w, 0, 0, 0, L.tunic), R(0.95, 0.172 * w * (0.5 + bl * 0.5), 0.136 * w * (0.4 + bl * 0.6), 0, 1, 0.4, L.tunic, -0.012 * (bl - 0.8)),
-    R(1.06, 0.166 * w * (0.4 + bl * 0.6), 0.130 * w * (0.25 + bl * 0.75), 1, 2, 0.35, L.tunic, -0.03 * (bl - 0.9)), R(1.18, 0.176 * w, 0.130 * w * (0.6 + bl * 0.4), 2, 1, 0.35, L.tunic, -0.01), R(1.30, 0.186 * w * L.shoulder, 0.128 * w, 2, 2, 0, L.tunic), R(1.39, 0.165 * w * L.shoulder, 0.108 * w, 2, 2, 0, L.tunic, 0.004), R(1.445, 0.095 * w, 0.080 * w, 2, 3, 0.3, L.tunic, 0.006), R(1.47, 0.062 * w, 0.060, 3, 2, 0.3, L.skin, 0.006, 0.2), R(1.54, 0.055 * w, 0.056, 3, 4, 0.5, L.skin, 0.004, 0.2),
-  ], 16);
+    F(R(0.635, 0.222 * w, 0.190 * w, 0, 0, 0, L.main), 0.055, 0.55), F(R(0.65, 0.232 * w, 0.200 * w, 0, 0, 0, L.main), 0.055, 0.52), F(R(0.695, 0.222 * w, 0.190 * w, 0, 0, 0, L.tunic), 0.05, 0.45), F(R(0.82, 0.192 * w, 0.160 * w, 0, 0, 0, L.tunic), 0.035, 0.2), R(0.95, 0.156 * w * (0.45 + bl * 0.55), 0.128 * w * (0.4 + bl * 0.6), 0, 1, 0.4, L.tunic, -0.012 * (bl - 0.8)),
+    F(R(1.05, 0.160 * w * (0.4 + bl * 0.6), 0.130 * w * (0.25 + bl * 0.75), 1, 2, 0.35, L.tunic, -0.03 * (bl - 0.9)), 0.02), R(1.18, 0.174 * w, 0.132 * w * (0.6 + bl * 0.4), 2, 1, 0.35, L.tunic, -0.01), R(1.30, 0.190 * w * L.shoulder, 0.126 * w, 2, 2, 0, L.tunic), R(1.375, 0.184 * w * L.shoulder, 0.108 * w, 2, 2, 0, L.tunic, 0.004), R(1.425, 0.135 * w * L.shoulder, 0.088 * w, 2, 2, 0, L.tunic, 0.006), R(1.455, 0.075 * w, 0.070 * w, 2, 3, 0.3, L.tunic, 0.006), R(1.47, 0.060 * w, 0.060, 3, 2, 0.3, L.skin, 0.006, 0.2), R(1.54, 0.055 * w, 0.056, 3, 4, 0.5, L.skin, 0.004, 0.2),
+  ], 22);
+  // Coloured panels hang from the belt in front and behind.
+  for (const f of [-1, 1]) {
+    const zb = (y: number) => f * lerp(0.140 * (0.4 + bl * 0.6), 0.208, clamp01((0.95 - y) / 0.32)) * w - 0.012 * (bl - 0.8), hw = f < 0 ? 0.075 : 0.10, end = f < 0 ? 0.55 : 0.60;
+    b.hose([0.97, 0.86, 0.74, 0.66, end + 0.045, end + 0.04, end].map((y, k) => ({ c: [0, y, zb(y) + f * 0.010] as P3, rx: hw * w * (1 + k * 0.05), rz: 0.011, b: [0, 0, 0] as P3, legs: 0.25 * clamp01((0.9 - y) / 0.3), col: k > 4 ? L.light : L.main })), 10);
+  }
   // Coloured front panel, belt with buckle, diagonal strap and pouches.
-  const by = 0.965, brx = 0.180 * w * (0.45 + bl * 0.55), brz = 0.146 * w * (0.35 + bl * 0.65);
+  const by = 0.965, brx = 0.166 * w * (0.45 + bl * 0.55), brz = 0.143 * w * (0.35 + bl * 0.65);
   b.hose([R(by - 0.03, brx, brz, 0, 1, 0.3, STRAP, -0.014 * (bl - 0.8)), R(by - 0.026, brx * 1.045, brz * 1.05, 0, 1, 0.3, STRAP, -0.014 * (bl - 0.8)), R(by + 0.026, brx * 1.045, brz * 1.05, 0, 1, 0.3, STRAP, -0.014 * (bl - 0.8)), R(by + 0.03, brx, brz, 0, 1, 0.3, STRAP, -0.014 * (bl - 0.8))], 16, false, false);
   b.box([0, by, -brz * 1.07 - 0.014 * (bl - 0.8)], [0.032, 0.028, 0.008], 0, 0xd9a63a, 1);
   b.box([-brx * 0.96, by - 0.07, -0.03], [0.034, 0.055, 0.05], 0, LEATHER); b.box([brx * 0.86, by - 0.065, 0.07], [0.04, 0.05, 0.036], 0, DARK);
@@ -94,8 +101,8 @@ function body(i: number, L: Look) {
     const U = s < 0 ? B.uaL : B.uaR, F = U + 1, H = U + 2, aw = lerp(1, w, 0.75), rolled = i === 0;
     const X = (y: number) => s * lerp(0.185, 0.225, clamp01((1.40 - y) / 0.51)) * (y > 1.3 ? L.shoulder : lerp(L.shoulder, 1, 0.0));
     const fc = rolled ? L.skin : L.tunic, fk = rolled ? 0.2 : 0;
-    b.blob([X(1.40) * 0.98, 1.392, 0.01], [0.072 * aw, 0.070 * aw, 0.072 * aw], U, L.tunic, 0, 9);
-    b.hose([{ c: [X(1.40), 1.41, 0.01], rx: 0.060 * aw, rz: 0.062 * aw, b: [U, 2, 0.25], col: L.tunic }, { c: [X(1.32), 1.32, 0.01], rx: 0.060 * aw, rz: 0.063 * aw, b: [U, U, 0], col: L.tunic }, { c: [X(1.20), 1.20, 0.01], rx: rolled ? 0.066 * aw : 0.051 * aw, rz: rolled ? 0.066 * aw : 0.053 * aw, b: [U, U, 0], col: L.tunic }, { c: [X(1.16), 1.165, 0.01], rx: (rolled ? 0.070 : 0.047) * aw, rz: (rolled ? 0.070 : 0.050) * aw, b: [U, F, 0.25], col: fc, k: fk }, { c: [X(1.10), 1.10, 0.01], rx: 0.045 * aw, rz: 0.048 * aw, b: [F, U, 0.25], col: fc, k: fk }, { c: [X(1.02), 1.02, 0.008], rx: 0.044 * aw, rz: 0.046 * aw, b: [F, F, 0], col: i === 1 ? L.main : LEATHER }, { c: [X(1.0), 1.0, 0.008], rx: 0.049 * aw, rz: 0.050 * aw, b: [F, F, 0], col: i === 1 ? L.main : LEATHER }, { c: [X(0.92), 0.92, 0.004], rx: 0.042 * aw, rz: 0.044 * aw, b: [F, F, 0], col: L.skin, k: 0.2 }, { c: [X(0.89), 0.885, 0.0], rx: 0.030 * aw, rz: 0.033 * aw, b: [F, H, 0.6], col: L.skin, k: 0.2 }], 9);
+    b.blob([X(1.40) * 0.97, 1.372, 0.01], [0.066 * aw, 0.064 * aw, 0.068 * aw], U, L.tunic, 0, 10);
+    b.hose([{ c: [X(1.40) * 0.96, 1.39, 0.01], rx: 0.052 * aw, rz: 0.058 * aw, b: [U, 2, 0.4], col: L.tunic }, { c: [X(1.32), 1.32, 0.01], rx: 0.060 * aw, rz: 0.063 * aw, b: [U, U, 0], col: L.tunic }, { c: [X(1.20), 1.20, 0.01], rx: rolled ? 0.066 * aw : 0.051 * aw, rz: rolled ? 0.066 * aw : 0.053 * aw, b: [U, U, 0], col: L.tunic }, { c: [X(1.16), 1.165, 0.01], rx: (rolled ? 0.070 : 0.047) * aw, rz: (rolled ? 0.070 : 0.050) * aw, b: [U, F, 0.25], col: fc, k: fk }, { c: [X(1.10), 1.10, 0.01], rx: 0.045 * aw, rz: 0.048 * aw, b: [F, U, 0.25], col: fc, k: fk }, { c: [X(1.02), 1.02, 0.008], rx: 0.044 * aw, rz: 0.046 * aw, b: [F, F, 0], col: i === 1 ? L.main : LEATHER }, { c: [X(1.0), 1.0, 0.008], rx: 0.049 * aw, rz: 0.050 * aw, b: [F, F, 0], col: i === 1 ? L.main : LEATHER }, { c: [X(0.92), 0.92, 0.004], rx: 0.042 * aw, rz: 0.044 * aw, b: [F, F, 0], col: L.skin, k: 0.2 }, { c: [X(0.89), 0.885, 0.0], rx: 0.030 * aw, rz: 0.033 * aw, b: [F, H, 0.6], col: L.skin, k: 0.2 }], 9);
     const hx = X(0.86); b.blob([hx, 0.835, -0.004], [0.028 * aw, 0.056, 0.045], H, L.skin, 0.2, 9); b.lock([[hx - s * 0.006, 0.865, -0.034], [hx - s * 0.012, 0.835, -0.06], [hx - s * 0.014, 0.80, -0.062]], 0.019, 0.9, H, L.skin, 0.2, 0.5, 6); b.lock([[hx, 0.80, 0.0], [hx - s * 0.008, 0.775, -0.006], [hx - s * 0.02, 0.752, -0.008]], 0.036, 0.62, H, L.skin, 0.2, 0.55, 7);
   }
   // Head.
@@ -138,8 +145,8 @@ function body(i: number, L: Look) {
     const S = 0xe2be6e, T = 0xcfa551, hat = (y: number, r: number, col: number): Ring => ({ c: [0, y, 0.012], rx: r, rz: r, b: [H, H, 0], col });
     b.hose([hat(hy + 0.055, 0.12, T), hat(hy + 0.030, 0.33, T), hat(hy + 0.040, 0.335, S), hat(hy + 0.062, 0.25, T), hat(hy + 0.082, 0.17, S), hat(hy + 0.092, 0.148, L.trouser === 0 ? S : 0xb5452f), hat(hy + 0.128, 0.139, S), hat(hy + 0.175, 0.118, T), hat(hy + 0.205, 0.075, S), hat(hy + 0.213, 0.02, S)], 24, false, true);
   }
-  // A bed roll low on the back, half hidden by the cloak.
-  b.hose([-0.17, -0.165, 0.165, 0.17].map((x, k) => ({ c: [x, 1.02, 0.155 * w * (0.4 + bl * 0.6) + 0.045] as P3, rx: k % 3 ? 0.058 : 0.04, rz: k % 3 ? 0.058 : 0.04, b: [1, 0, 0.4] as P3, col: L.light })), 10);
+  // Heads a little larger than life: about six to a body.
+  for (let v = 0; v < b.pos.length / 3; v++) if (b.si[v * 4] === H && b.sw[v * 4] > 0.95) { b.pos[v * 3] *= HEAD; b.pos[v * 3 + 1] = 1.535 + (b.pos[v * 3 + 1] - 1.52) * HEAD; b.pos[v * 3 + 2] *= HEAD; }
   return b.geo();
 }
 
@@ -162,22 +169,25 @@ export function skinMaterial(face: THREE.Texture | null, extra = ''): ToonMat {
 
 /** Cloth sheet pinned around the shoulders. */
 class Cloak {
-  static W = 9; static H = 7;
+  static W = 13; static H = 9;
   p: Float32Array; q: Float32Array; geo = new THREE.BufferGeometry(); mesh: THREE.Mesh; first = true;
-  constructor(public len: number, col: number, trim: number, mat: ToonMat, public wide: number) {
+  constructor(public len: number, col: number, trim: number, mat: ToonMat, public wide: number, public deep: number) {
     const { W, H } = Cloak, n = W * H; this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 3);
     const c = new Float32Array(n * 4), uv = new Float32Array(n * 2), idx: number[] = [];
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const h = j === H - 1 ? trim : col, k = j * W + i; c.set([((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255, 0], k * 4); uv.set([i / (W - 1), j / (H - 1)], k * 2); if (i < W - 1 && j < H - 1) idx.push(k, k + W, k + 1, k + 1, k + W, k + W + 1); }
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); this.geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); this.geo.setAttribute('aColor', new THREE.BufferAttribute(c, 4)); this.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); this.geo.setIndex(idx);
     this.mesh = new THREE.Mesh(this.geo, mat); this.mesh.frustumCulled = false; this.mesh.userData.cast = true;
   }
-  update(chest: THREE.Matrix4, back: THREE.Matrix4, dt: number, wind: THREE.Vector3) {
+  private acc = 0;
+  /** Always in equal small steps, so a slow computer sees the same cloth. */
+  update(chest: THREE.Matrix4, back: THREE.Matrix4, dt: number, wind: THREE.Vector3) { this.acc = Math.min(this.acc + dt, 0.067); let n = 0; while (this.acc >= 0.0125) { this.acc -= 0.0167; n++; } if (this.first) n = 1; for (let i = 0; i < n; i++) this.step(chest, back, wind); if (n) { (this.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true; this.geo.computeVertexNormals(); } }
+  private step(chest: THREE.Matrix4, back: THREE.Matrix4, wind: THREE.Vector3) {
     const { W, H } = Cloak, p = this.p, q = this.q, v = new THREE.Vector3(), up = new THREE.Vector3(), sm = this.wide;
     const seg = this.len / (H - 1), pins: THREE.Vector3[] = [];
-    for (let i = 0; i < W; i++) { const a = lerp(-0.32, Math.PI + 0.32, i / (W - 1)); pins.push(v.set(Math.cos(a) * 0.150 * sm, 0.205 - Math.abs(Math.cos(a)) * 0.03, Math.sin(a) * 0.105 * sm + 0.012).applyMatrix4(chest).clone()); }
+    for (let i = 0; i < W; i++) { const a = lerp(-0.42, Math.PI + 0.42, i / (W - 1)); pins.push(v.set(Math.cos(a) * 0.118 * sm, 0.243 - Math.max(0, -Math.sin(a)) * 0.06, Math.sin(a) * 0.098 * sm + 0.012).applyMatrix4(chest).clone()); }
     const far = Math.abs(p[0] - pins[0].x) + Math.abs(p[1] - pins[0].y) + Math.abs(p[2] - pins[0].z) > 2.5;
     if (this.first || far) { for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 3; p[k] = q[k] = pins[i].x; p[k + 1] = q[k + 1] = pins[i].y - j * seg; p[k + 2] = q[k + 2] = pins[i].z; } this.first = false; }
-    const h = Math.min(dt, 1 / 30), inv = back.clone().invert(), d = 0.965;
+    const h = 1 / 60, inv = back.clone().invert(), d = 0.965;
     for (let j = 1; j < H; j++) for (let i = 0; i < W; i++) {
       const k = (j * W + i) * 3, t = uni.uTime.value * 5 + i * 0.9 + j * 0.7, g = 0.6 + 0.4 * Math.sin(t);
       for (let c = 0; c < 3; c++) { const x = p[k + c], a = c === 1 ? -9 + wind.y : (c === 0 ? wind.x : wind.z) * g; p[k + c] = x + (x - q[k + c]) * d + a * h * h; q[k + c] = x; }
@@ -186,11 +196,10 @@ class Cloak {
     for (let it = 0; it < 4; it++) {
       for (let i = 0; i < W; i++) { p[i * 3] = pins[i].x; p[i * 3 + 1] = pins[i].y; p[i * 3 + 2] = pins[i].z; }
       const link = (a: number, b: number, L: number, wa: number, wb: number, only = false) => { const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-5; if (only && l < L) return; const f = (l - L) / l / (wa + wb); p[a] += x * f * wa; p[a + 1] += y * f * wa; p[a + 2] += z * f * wa; p[b] -= x * f * wb; p[b + 1] -= y * f * wb; p[b + 2] -= z * f * wb; };
-      for (let j = 1; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 3; link(k - W * 3, k, seg, j === 1 ? 0 : 1, 1); if (i) link(k - 3, k, (0.055 + j * 0.0085) * sm, 1, 1); }
+      for (let j = 1; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 3; link(k - W * 3, k, seg, j === 1 ? 0 : 1, 1); if (i) link(k - 3, k, Math.min(0.036 + j * 0.022, 0.066 + j * 0.0045) * sm, 1, 1); }
       // Stay behind the back: an upright oval pillar in the body's own space.
-      for (let j = 1; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 3; v.set(p[k], p[k + 1], p[k + 2]).applyMatrix4(inv); const rx = 0.195 * sm, rz = 0.165 * sm, m = Math.sqrt((v.x / rx) ** 2 + (v.z / rz) ** 2); if (m < 1 && v.y > -0.55 && v.y < 0.5) { const f = 1 / Math.max(m, 0.05); v.x *= f; v.z = v.z > -0.04 ? Math.max(v.z * f, rz * 0.3) : v.z * f; up.copy(v).applyMatrix4(back); p[k] = up.x; p[k + 1] = up.y; p[k + 2] = up.z; } }
+      for (let j = 1; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 3; v.set(p[k], p[k + 1], p[k + 2]).applyMatrix4(inv); const top = Math.min(1, Math.max(0, (0.42 - v.y) / 0.13)), e = Math.sqrt(Math.max(0.12, 1 - (1 - top) * (1 - top))), rx = 0.262 * sm * e, rz = this.deep * e, m = Math.sqrt((v.x / rx) ** 2 + (v.z / rz) ** 2); if (m < 1 && v.y > -0.6 && v.y < 0.44) { const f = 1 / Math.max(m, 0.05); v.x *= f; v.z = v.z > -0.04 ? v.z * f : v.z * f; up.copy(v).applyMatrix4(back); p[k] = up.x; p[k + 1] = up.y; p[k + 2] = up.z; } }
     }
-    (this.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true; this.geo.computeVertexNormals();
   }
 }
 
@@ -214,7 +223,7 @@ export class Porter {
     this.rig.group.scale.setScalar(L.scale);
     scene.add(this.rig.group);
     const cm = toonMaterial({ name: 'cloak', color: true, side: THREE.DoubleSide, rim: 0.42, frag: 'albedo = vColor.rgb * (gl_FrontFacing ? 0.78 : 1.0); albedo *= 1.0 - 0.13 * smoothstep(0.80, 0.84, vUv.y) * (1.0 - smoothstep(0.86, 0.90, vUv.y)); edge = 0.08;' });
-    this.cloak = new Cloak([0.60, 0.68, 0.50, 0.58][kind] * L.scale, L.main, L.light, cm, L.scale * lerp(1, L.bulk, 0.8));
+    this.cloak = new Cloak([0.66, 0.74, 0.56, 0.62][kind] * L.scale, L.main, L.light, cm, L.scale * lerp(1, L.bulk, 0.8) * L.shoulder, L.scale * L.bulk * (0.115 + 0.055 * L.belly) + 0.012);
     scene.add(this.cloak.mesh);
     if (kind === 1) {
       for (let i = 0; i < 7; i++) this.braid.push({ p: V(), q: V() });
@@ -356,7 +365,7 @@ export class Porter {
     if (world) P.y = Math.max(0.14, P.y);
     const q1 = q0.clone().multiply(E(belly.x, belly.y, belly.z)), p1 = up(q0, 0, 0.10, 0, P), q2 = q1.clone().multiply(E(chest.x, chest.y, chest.z)), p2 = up(q1, 0, 0.16, 0, p1), qn = q2.clone().multiply(E(head.x * 0.4, head.y * 0.4, head.z * 0.4)), pn = up(q2, 0, 0.25, 0.005, p2);
     if (d.look && !world && st !== PS.Sit) { const l = toLocal(d.look).sub(pn), a = clamp(Math.atan2(-l.x, -l.z), -0.9, 0.9), e = clamp(Math.atan2(l.y - 0.1, Math.hypot(l.x, l.z)), -0.4, 0.5); if (l.z < 0.6) { head.y += a * 0.6; head.x += e * 0.6; } }
-    const qh = q2.clone().multiply(E(head.x, head.y, head.z)), ph = up(qn, 0, 0.075, -0.005, pn);
+    const qh = q2.clone().multiply(E(head.x, head.y, head.z)), ph = up(qn, 0, 0.052, -0.008, pn);
     rig.set(0, P, q0); rig.set(1, p1, q1); rig.set(2, p2, q2); rig.set(3, pn, qn); rig.set(4, ph, qh);
     const front = V(0, 0, -1);
     for (let i = 0; i < 2; i++) {
@@ -375,10 +384,10 @@ export class Porter {
     wind.x -= d.vx * 1.6; wind.z -= d.vz * 1.6;
     this.cloak.update(rig.bones[B.chest].matrixWorld, rig.bones[B.belly].matrixWorld, dt, wind);
     if (this.braidMesh) {
-      const root = V(0, 0.09, 0.165).applyMatrix4(rig.bones[B.head].matrixWorld), m = new THREE.Matrix4(), seg = 0.082 * s, inv = rig.bones[B.chest].matrixWorld.clone().invert(), h = Math.min(dt, 1 / 30);
+      const root = V(0, 0.10, 0.215).applyMatrix4(rig.bones[B.head].matrixWorld), m = new THREE.Matrix4(), seg = 0.072 * s, inv = rig.bones[B.chest].matrixWorld.clone().invert(), h = Math.min(dt, 1 / 30);
       this.braid.forEach((n, i) => { if (n.p.distanceToSquared(root) > 4) { n.p.copy(root); n.p.y -= i * seg; n.q.copy(n.p); } const o = n.p.clone(); n.p.addScaledVector(n.p.clone().sub(n.q), 0.94); n.p.y -= 14 * h * h; n.p.x += wind.x * h * h * 0.3; n.p.z += wind.z * h * h * 0.3; n.q.copy(o); });
-      for (let it = 0; it < 4; it++) this.braid.forEach((n, i) => { if (!i) { n.p.copy(root); return; } const a = this.braid[i - 1].p, v = n.p.clone().sub(a), l = v.length() || 1e-4; n.p.copy(a).addScaledVector(v, seg / l); const c = n.p.clone().applyMatrix4(inv); if (c.z < 0.21 && Math.abs(c.x) < 0.2 && c.y < 0.3) { c.z = 0.21; n.p.copy(c.applyMatrix4(rig.bones[B.chest].matrixWorld)); } });
-      this.braid.forEach((n, i) => { const r = lerp(0.050, 0.024, i / 6) * s * (i === 5 ? 0.6 : 1), nx = this.braid[Math.min(6, i + 1)].p.clone().sub(this.braid[Math.max(0, i - 1)].p); this.braidMesh.setMatrixAt(i, m.compose(n.p, aim(nx, V(0, 0, 1)), V(r, r * 1.25, r))); }); this.braidMesh.instanceMatrix.needsUpdate = true;
+      for (let it = 0; it < 6; it++) this.braid.forEach((n, i) => { if (!i) { n.p.copy(root); return; } const a = this.braid[i - 1].p, v = n.p.clone().sub(a), l = v.length() || 1e-4; n.p.copy(a).addScaledVector(v, seg / l); const c = n.p.clone().applyMatrix4(inv); if (c.z < 0.20 && Math.abs(c.x) < 0.2 && c.y < 0.25) { c.z = 0.20; n.p.copy(c.applyMatrix4(rig.bones[B.chest].matrixWorld)); } });
+      this.braid.forEach((n, i) => { const r = lerp(0.050, 0.024, i / 6) * s * (i === 5 ? 0.6 : 1), nx = this.braid[Math.min(6, i + 1)].p.clone().sub(this.braid[Math.max(0, i - 1)].p); this.braidMesh.setMatrixAt(i, m.compose(n.p, aim(nx, V(0, 0, 1)), V(r, r * 1.35, r))); }); this.braidMesh.instanceMatrix.needsUpdate = true;
     }
   }
 }

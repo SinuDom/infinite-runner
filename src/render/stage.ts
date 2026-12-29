@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Props } from '../world/props.ts';
 import type { Terrain } from '../world/terrain.ts';
 import { uni } from './env.ts';
-import { caveRoof, farLand, Grass, Ground, heightTextures, Water } from './ground.ts';
+import { caveRoof, roofTexture, farLand, Grass, Ground, heightTextures, Water } from './ground.ts';
 import { Pipeline, QUALITY } from './pipeline.ts';
 import { makeSky } from './sky.ts';
 import { buildFlora, apples } from './flora.ts';
@@ -25,7 +25,7 @@ export class Stage {
     this.gl.setClearColor(0x000000, 0);
     this.scene.matrixWorldAutoUpdate = true;
     this.pipe = new Pipeline(this.gl);
-    heightTextures(t, noiseTexture());
+    heightTextures(t, noiseTexture()); roofTexture(t);
     const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true;
     uni.uTrail.value = blank;
     this.scene.add(makeSky(), farLand(t));

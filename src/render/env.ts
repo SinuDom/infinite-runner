@@ -52,6 +52,7 @@ export const uni = {
   uNoise: { value: null as THREE.Texture },
   uM1: { value: null as THREE.Texture },
   uM2: { value: null as THREE.Texture },
+  uRoof: { value: null as THREE.Texture },
   uHeight: { value: null as THREE.Texture },
   uTrail: { value: null as THREE.Texture },
   uTrailPos: { value: new THREE.Vector4(0, 0, 1 / 64, 0) },

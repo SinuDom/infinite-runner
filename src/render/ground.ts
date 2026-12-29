@@ -88,7 +88,7 @@ const TERRAIN_FRAG = /* glsl */ `
     ic = mix(ic, vec3(0.90, 0.945, 0.99), smoothstep(0.58, 0.64, q2.g) * 0.85);
     col = mix(col, ic, k);
     vec3 r = reflect(normalize(wp - uCam), n);
-    emit += (uSunColor * smoothstep(0.985, 0.992, dot(r, uSunDir)) * 0.9 + uZen * 0.12) * k;
+    emit += (uSunColor * smoothstep(0.9965, 0.998, dot(r, uSunDir) + (nz(wp.xz * vec2(0.05, 0.4)).r - 0.5) * 0.006) * 0.55 + uZen * 0.12) * k;
     edge = mix(edge, 0.05, k);
   }
   albedo = col;
@@ -228,6 +228,15 @@ export function farLand(t: Terrain): THREE.Group {
 }
 
 /** Cave ceiling and the hill above it, closed at the edges. */
+/** Ceiling height and coverage, spread outwards a little so that edges stay clean. */
+export function roofTexture(t: Terrain) {
+  const { nx, nz } = ROOF, d = new Float32Array(nx * nz * 2); let h = Float32Array.from(t.ceil, (v) => (v > 20 ? v : 0)); const on = Uint8Array.from(h, (v) => +(v > 0));
+  for (let r = 0; r < 3; r++) { const q = h.slice(); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (h[k]) continue; let s = 0, n = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const x = i + a, y = j + b; if (x < 0 || y < 0 || x >= nx || y >= nz) continue; const v = h[y * nx + x]; if (v) { s += v; n++; } } if (n) { q[k] = s / n; if (r < 1) on[k] = 1; } } h = q; }
+  for (let k = 0; k < nx * nz; k++) { d[k * 2] = h[k]; d[k * 2 + 1] = on[k]; }
+  const half = new Uint16Array(d.length); for (let k = 0; k < d.length; k++) half[k] = THREE.DataUtils.toHalfFloat(d[k]);
+  const T = new THREE.DataTexture(half, nx, nz, THREE.RGFormat, THREE.HalfFloatType); T.minFilter = T.magFilter = THREE.LinearFilter; T.needsUpdate = true; uni.uRoof.value = T;
+}
+
 export function caveRoof(t: Terrain): THREE.Mesh {
   const { nx, nz, x0, z0, cell } = ROOF;
   const pos: number[] = [], idx: number[] = [];

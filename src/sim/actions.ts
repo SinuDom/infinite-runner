@@ -30,7 +30,7 @@ export const ropeLength = (w: World) => (w.S.up & 4 ? 22 : 14);
 
 /** Best grip nearby, or null. */
 export function findHandle(w: World, me: PlayerDyn): Action | null {
-  if (w.S.tipped || w.S.lift.line || w.S.end.step > 0 || w.S.returning > 0) return null;
+  if (w.S.phase === 'lobby' || w.S.tipped || w.S.lift.line || w.S.end.step > 0 || w.S.returning > 0) return null;
   let best: Action = null, bd = 1.75;
   for (let i = 0; i < 4; i++) {
     if (w.players.some((p) => p.id !== me.id && p.st === PS.Grip && p.handle === i && w.S.players[p.id]?.on)) continue;
@@ -54,7 +54,7 @@ export function findAction(w: World, me: PlayerDyn, P: Props): Action | null {
     const d = dist2d(me, a);
     if (d < r && Math.abs(me.y + 0.9 - a.y) < dy) list.push({ a, d: d + bias });
   };
-  const free = me.st === PS.Walk;
+  const free = me.st === PS.Walk && S.phase !== 'lobby';
   if (me.st === PS.Grip) {
     if (held === Tool.Wedge && !S.wedge) return { id: 'wedge', key: 'LMB', verb: 'Kick wedge under', ...cartPoint(c, 0, 0.4, 1.2) };
     if (S.wedge && me.handle >= 2) return F('unwedge', 'Pull wedge out', cartPoint(c, 0.86, 0.3, 1.6));
