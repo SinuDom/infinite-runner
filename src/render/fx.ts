@@ -27,6 +27,8 @@ export class Particles {
         vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * iA.w;
         if (iB.x > 1.5 && iB.x < 2.5 || iB.x > 5.5) q.y *= 0.35 + 0.65 * abs(sin(iB.z * 1.7 + iB.y * 9.0));
         vec4 v = viewMatrix * vec4(iA.xyz, 1.0); v.xy += q; vW = iA.xyz; gl_Position = projectionMatrix * v;
+        // Puffs between the camera and the own porter thin out.
+        if (iB.x < 0.5) { vec3 e = uFocus.xyz - cameraPosition, h = iA.xyz - cameraPosition; float L = length(e), t = dot(h, e / max(L, 0.01)); vC.a *= mix(1.0, 0.22, step(0.0, t) * (1.0 - smoothstep(0.0, 0.8, t - L)) * (1.0 - smoothstep(0.55, 1.3, length(h - e / max(L, 0.01) * t)))); }
       }`, /* glsl */ `
       ${''}in vec2 vU; in vec4 vC; in vec2 vK; in vec3 vW;
       void main() {

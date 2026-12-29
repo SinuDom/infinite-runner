@@ -36,6 +36,7 @@ The design was complete. These are the details it left open, or that had to be s
 - **Reference pictures:** the request mentions a link with 100 more pictures, but no link arrived. The style comes from the seven pictures, the style guide and the shader in the art package.
 - **Quality is chosen automatically** from the measured frame rate: first the resolution changes a little, then grass, shadows and distance. All levels keep the same colours and shadow edges.
 - **A teammate directly in front of the camera is hidden** for that moment.
+- **Colour-blind markers:** noise is also shown as a number, and the ring on an anchor post is broken when free and solid when a rope is tied.
 - **Lamps do not cast shadows of their own.** The sun or the moon does.
 
 ## Publishing

@@ -1,5 +1,6 @@
 /** Keeps every moving thing on screen in step with the world, whether it comes from the rules or over the wire. */
 import * as THREE from 'three';
+import { settings } from '../game/settings.ts';
 import { clamp, clamp01, damp, dist3d, hypot, lerp, rng, smoothstep, TAU } from '../core/math.ts';
 import { cartPoint, heldTool, ladderOf, lineOf, ropeLength } from '../sim/actions.ts';
 import { HANDLES, HOOKS, RING } from '../sim/cart.ts';
@@ -27,7 +28,7 @@ export type Surface = 'grass' | 'wood' | 'stone' | 'snow' | 'ice' | 'water' | 'd
 export class Actors {
   cart: CartModel; porters: Porter[] = []; wolves: WolfModel[] = []; P: Particles; birds: Birds; rocks: Rocks; aval: Avalanche; ice: IceCracks; trail = new Trail(); weather: Weather; flames: Flames;
   tools: THREE.Object3D[] = []; private tm: ReturnType<typeof toolModels>; private ropes: { tie: Rope; line: Rope; line2: Rope; bell: Rope; toss: Rope }; private ropeMat: ToonMat; private toss: { a: number; b: THREE.Vector3; t: number } = null;
-  private scraps: THREE.Object3D[] = []; private cages: { g: THREE.Object3D; plate: THREE.Object3D; id: number; k: number }[] = []; private rings: THREE.InstancedMesh; private ringK: Float32Array; private marks: THREE.Mesh; private fires: { on: number; f: Flames['list'][0] }[] = []; private gate = 0; private pull: THREE.Object3D;
+  private scraps: THREE.Object3D[] = []; private cages: { g: THREE.Object3D; plate: THREE.Object3D; id: number; k: number }[] = []; private rings: THREE.InstancedMesh; private uMarks = { value: 0 }; private ringK: Float32Array; private marks: THREE.Mesh; private fires: { on: number; f: Flames['list'][0] }[] = []; private gate = 0; private pull: THREE.Object3D;
   private lastStep: number[] = [0, 0, 0, 0]; private wheelD = 0; private smoke = 0; private together = 0; private eyes: { p: THREE.Vector3; t: number }[] = []; lantern = V(0, -999, 0); private wake = 0; private bellLift = 0; private prev: THREE.Vector3 = V(1e9); private lx = 0;
   gust = 0; private hintR = -1; drives: Drive[] = [];
   onStep: (p: number, x: number, y: number, z: number, s: Surface, run: boolean) => void = () => {};
@@ -53,7 +54,7 @@ export class Actors {
     for (const b of an.values()) { const m = b.mesh(mat); m.userData.far = 120; sc.add(m); }
     // Pale ring of light on each post: orange while free, blue while in use.
     const g = new THREE.TorusGeometry(0.262, 0.024, 5, 18); g.rotateX(Math.PI / 2); this.ringK = new Float32Array(P.anchors.length); g.setAttribute('aOn', new THREE.InstancedBufferAttribute(this.ringK, 1));
-    this.rings = new THREE.InstancedMesh(g, toonMaterial({ name: 'anchorRing', vhead: 'attribute float aOn; varying float vOn;', vlocal: 'vOn = aOn;', fhead: 'varying float vOn;', frag: 'albedo = vec3(0.2); emit = mix(vec3(1.0, 0.70, 0.36), vec3(0.45, 0.88, 1.0), vOn) * (0.75 + 0.15 * sin(uTime * 2.0 + wp.x)); haze = 1.0;', depth: false }), P.anchors.length); P.anchors.forEach((a, i) => this.rings.setMatrixAt(i, new THREE.Matrix4().makeTranslation(a.x, a.y + 1.05, a.z))); this.rings.frustumCulled = false; sc.add(this.rings);
+    this.rings = new THREE.InstancedMesh(g, toonMaterial({ name: 'anchorRing', uniforms: { uMarks: this.uMarks }, vhead: 'attribute float aOn; varying float vOn; varying float vRa;', vlocal: 'vOn = aOn; vRa = atan(position.z, position.x);', fhead: 'varying float vOn; varying float vRa; uniform float uMarks;', frag: 'if (uMarks > 0.5 && vOn < 0.5 && fract(vRa * 0.95493 + 0.25) > 0.55) discard; albedo = vec3(0.2); emit = mix(vec3(1.0, 0.70, 0.36), vec3(0.45, 0.88, 1.0), vOn) * (0.75 + 0.15 * sin(uTime * 2.0 + wp.x)); haze = 1.0;', depth: false }), P.anchors.length); P.anchors.forEach((a, i) => this.rings.setMatrixAt(i, new THREE.Matrix4().makeTranslation(a.x, a.y + 1.05, a.z))); this.rings.frustumCulled = false; sc.add(this.rings);
     // Scraps of bronze, some of them in iron cages.
     P.scraps.forEach((s) => {
       const b = new Builder(); b.R = rng(s.id + 3); b.ink(0xe0a040, M.metal); b.at(0, 0, 0, 0.4, 0.5); b.lathe([[0.001, -0.10], [0.15, -0.08], [0.17, 0.02], [0.12, 0.10], [0.001, 0.06]], 7, false, TAU * 0.8); b.pop(); b.at(0.13, 0.06, 0.05, 1, 0.3, 0.7); b.box(0, 0, 0, 0.20, 0.08, 0.13, 0.02); b.pop(); b.at(-0.12, -0.02, 0.08, 2, 0.8, 0.2); b.box(0, 0, 0, 0.15, 0.10, 0.10, 0.02, 0.6); b.pop(); b.ink(0xffd070, M.glow).lathe([[0.176, -0.03], [0.176, 0.005]], 7, false, TAU * 0.8);
@@ -136,7 +137,7 @@ export class Actors {
     for (const q of this.cages) { const on = S.open >> q.id & 1 || S.scraps >> q.id & 1; q.k = lerp(q.k, on ? 1 : 0, damp(4, dt)); q.g.position.y = q.g.userData.y + q.k * 1.75; q.plate.position.y = q.plate.userData.y + 0.03 - (S.open >> q.id & 1 ? 0.10 : 0); }
     const lit = S.tools[Tool.Lantern].st === 'held';
     this.scraps.forEach((m, i) => { const s = this.props.scraps[i], got = S.scraps >> i & 1, d = Math.hypot(this.lantern.x - s.x, this.lantern.z - s.z), show = !got && (s.kind !== 'lantern' || (lit && d < 11)); m.visible = show && dist3d(s, cam) < 130; if (!m.visible) return; m.rotation.y = time * 1.3 + i; m.position.y = s.y + Math.sin(time * 2 + i) * 0.07; m.scale.setScalar(s.kind === 'lantern' ? 1.35 * clamp01((11 - d) / 3) : 1.35); if (Math.random() < dt * 2.2) this.P.add(K.Star, { x: s.x + (Math.random() - 0.5) * 0.5, y: s.y + (Math.random() - 0.3) * 0.5, z: s.z + (Math.random() - 0.5) * 0.5 }, [0, 0.25, 0], [0.10, 0.02], 0.8, 0xffd27a, { vr: 0 }); });
-    P: { const n = this.props.anchors.length; for (let i = 0; i < n; i++) this.ringK[i] = S.rope.anchor === i ? 1 : 0; this.rings.geometry.attributes.aOn.needsUpdate = true; }
+    P: { const n = this.props.anchors.length; for (let i = 0; i < n; i++) this.ringK[i] = S.rope.anchor === i ? 1 : 0; this.rings.geometry.attributes.aOn.needsUpdate = true; this.uMarks.value = settings.marks ? 1 : 0; }
     // ---------------------------------------------------------------- wheels: ruts, dust, spray
     const moved = this.prev.x > 1e8 ? 0 : hypot(c.x - this.prev.x, c.z - this.prev.z); this.prev.set(c.x, c.y, c.z); this.wheelD += moved < 3 ? moved : 0; const s0 = this.surface(c.x, c.y + 0.1, c.z), sp = Math.hypot(c.vx, c.vz);
     if (this.wheelD > 0.16 && S.lift.ph !== 'up') { this.wheelD = 0; for (const [x, z] of [[-0.86, 1.08], [0.86, 1.08]]) { const q = cartPoint(c, x, 0, z), s = this.surface(q.x, q.y + 0.1, q.z); if ((s === 'snow' || s === 'grass') && Math.abs(q.y - this.t.height(q.x, q.z)) < 0.5) this.trail.stamp(q.x, q.z, s === 'snow' ? 0.21 : 0.26, s === 'snow' ? 1 : -0.85); } }

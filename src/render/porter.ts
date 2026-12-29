@@ -180,8 +180,8 @@ class Cloak {
   }
   private acc = 0;
   /** Always in equal small steps, so a slow computer sees the same cloth. */
-  update(chest: THREE.Matrix4, back: THREE.Matrix4, dt: number, wind: THREE.Vector3) { this.acc = Math.min(this.acc + dt, 0.067); let n = 0; while (this.acc >= 0.0125) { this.acc -= 0.0167; n++; } if (this.first) n = 1; for (let i = 0; i < n; i++) this.step(chest, back, wind); if (n) { (this.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true; this.geo.computeVertexNormals(); } }
-  private step(chest: THREE.Matrix4, back: THREE.Matrix4, wind: THREE.Vector3) {
+  update(chest: THREE.Matrix4, back: THREE.Matrix4, dt: number, wind: THREE.Vector3, floor = -1e9) { this.acc = Math.min(this.acc + dt, 0.067); let n = 0; while (this.acc >= 0.0125) { this.acc -= 0.0167; n++; } if (this.first) n = 1; for (let i = 0; i < n; i++) this.step(chest, back, wind, floor); if (n) { (this.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true; this.geo.computeVertexNormals(); } }
+  private step(chest: THREE.Matrix4, back: THREE.Matrix4, wind: THREE.Vector3, floor: number) {
     const { W, H } = Cloak, p = this.p, q = this.q, v = new THREE.Vector3(), up = new THREE.Vector3(), sm = this.wide;
     const seg = this.len / (H - 1), pins: THREE.Vector3[] = [];
     for (let i = 0; i < W; i++) { const a = lerp(-0.42, Math.PI + 0.42, i / (W - 1)); pins.push(v.set(Math.cos(a) * 0.118 * sm, 0.243 - Math.max(0, -Math.sin(a)) * 0.06, Math.sin(a) * 0.098 * sm + 0.012).applyMatrix4(chest).clone()); }
@@ -194,6 +194,8 @@ class Cloak {
     }
     // Rest width grows downward, like a cut cape.
     for (let it = 0; it < 4; it++) {
+      // It lies on the ground instead of sinking in, and drags a little there.
+      for (let k = W * 3; k < p.length; k += 3) if (p[k + 1] < floor + 0.03) { p[k + 1] = floor + 0.03; q[k] += (p[k] - q[k]) * 0.4; q[k + 1] = p[k + 1]; q[k + 2] += (p[k + 2] - q[k + 2]) * 0.4; }
       for (let i = 0; i < W; i++) { p[i * 3] = pins[i].x; p[i * 3 + 1] = pins[i].y; p[i * 3 + 2] = pins[i].z; }
       const link = (a: number, b: number, L: number, wa: number, wb: number, only = false) => { const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-5; if (only && l < L) return; const f = (l - L) / l / (wa + wb); p[a] += x * f * wa; p[a + 1] += y * f * wa; p[a + 2] += z * f * wa; p[b] -= x * f * wb; p[b + 1] -= y * f * wb; p[b + 2] -= z * f * wb; };
       for (let j = 1; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 3; link(k - W * 3, k, seg, j === 1 ? 0 : 1, 1); if (i) link(k - 3, k, Math.min(0.036 + j * 0.022, 0.066 + j * 0.0045) * sm, 1, 1); }
@@ -382,7 +384,7 @@ export class Porter {
     this.handR.copy(rig.bones[B.haR].matrixWorld); this.handL.copy(rig.bones[B.haL].matrixWorld); this.backM.copy(rig.bones[B.chest].matrixWorld); this.headPos.setFromMatrixPosition(rig.bones[B.head].matrixWorld);
     const w = uni.uWind.value, gust = 2.0 + w.z * 5 + w.w * 26, wind = V(w.x * gust - (d.vx - this.pos.x) * 0, d.vy < -3 ? 14 : 0, w.y * gust); if (uni.uFocus.value.w > 0.5) wind.multiplyScalar(0.1);
     wind.x -= d.vx * 1.6; wind.z -= d.vz * 1.6;
-    this.cloak.update(rig.bones[B.chest].matrixWorld, rig.bones[B.belly].matrixWorld, dt, wind);
+    this.cloak.update(rig.bones[B.chest].matrixWorld, rig.bones[B.belly].matrixWorld, dt, wind, st === PS.Sit || st === PS.Pant || st === PS.GetUp || st === PS.Tumble || st === PS.Dragged ? d.floor(d.x, d.z) : -1e9);
     if (this.braidMesh) {
       const root = V(0, 0.10, 0.215).applyMatrix4(rig.bones[B.head].matrixWorld), m = new THREE.Matrix4(), seg = 0.072 * s, inv = rig.bones[B.chest].matrixWorld.clone().invert(), h = Math.min(dt, 1 / 30);
       this.braid.forEach((n, i) => { if (n.p.distanceToSquared(root) > 4) { n.p.copy(root); n.p.y -= i * seg; n.q.copy(n.p); } const o = n.p.clone(); n.p.addScaledVector(n.p.clone().sub(n.q), 0.94); n.p.y -= 14 * h * h; n.p.x += wind.x * h * h * 0.3; n.p.z += wind.z * h * h * 0.3; n.q.copy(o); });
