@@ -62,3 +62,16 @@ The first version was finished but too easy: holding W for 1.3 km won the game, 
 - **The storm is also felt at the edge of the screen.** Colours drain and frost creeps in, so nobody has to look back to know it is close.
 - **Four silent gestures.** Wave, dance, sit and point make no noise, so they are safe in the snowfield, where shouting is not.
 - **A skill called zerg was written and handed over as a file.** It is not part of this repository.
+
+## Ideas from Zerg 2 (voted on, nothing built)
+
+Six ideas from two minds, scored from 1 to 10 by five voters who each played another kind of person. Ringing the bell on purpose and the downhill ride were proposed by both, so the first proposer brought two others instead.
+
+| Idea | Average | New to games | Experienced | Only with friends | Look and mood | Bored fast |
+|---|---|---|---|---|---|---|
+| **The mountain is a giant.** The mountain is a sleeping creature that breathes, blocks the way with a stone hand and wakes up from noise. | 8.26 | 7.4 | 7.0 | 8.0 | 9.3 | 9.6 |
+| **Ring it.** Anybody can ring the bell on purpose: it drives danger away and opens shortcuts, but cracks the bell and brings avalanches. | 8.18 | 7.9 | 9.1 | 8.9 | 6.9 | 8.1 |
+| **Actually carry the bell.** At three places the cart cannot pass, so the team carries the bell on poles on their shoulders. | 7.98 | 9.1 | 7.6 | 9.8 | 4.2 | 9.2 |
+| **The big ride down.** Halfway up, the cart races downhill through a crowded village with everybody on board. | 7.30 | 6.7 | 6.0 | 9.2 | 6.0 | 8.6 |
+| **Secret wishes.** Everybody has a secret goal card, revealed at the end. | 6.38 | 8.2 | 5.4 | 8.5 | 3.5 | 6.3 |
+| **Forks in the road.** The path splits, and what waits behind each fork changes every climb. | 6.16 | 3.1 | 8.2 | 5.5 | 6.6 | 7.4 |
