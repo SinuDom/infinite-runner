@@ -1,0 +1,31 @@
+{
+  "name": "carry-the-bell",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A co-op physics comedy about pushing a very heavy bell up a mountain.",
+  "scripts": {
+    "dev": "vite",
+    "bake": "tsx scripts/bake.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsx scripts/bake.ts && vite build",
+    "preview": "tsx scripts/serve.ts",
+    "test:sim": "tsx tests/playthrough.ts",
+    "test": "npm run typecheck && npm run test:sim"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource/cabin": "^6.0.1",
+    "@fontsource/marcellus": "^6.0.0",
+    "@netlify/blobs": "^11.1.15",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^7.1.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

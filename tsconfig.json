@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["node", "vite/client"],
+    "strict": false, "noImplicitAny": false, "strictNullChecks": false,
+    "skipLibCheck": true, "noEmit": true, "esModuleInterop": true,
+    "allowImportingTsExtensions": true, "resolveJsonModule": true, "isolatedModules": true
+  },
+  "include": ["src", "scripts", "tests", "netlify"]
+}
