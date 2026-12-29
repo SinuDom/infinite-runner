@@ -9,6 +9,6 @@ const { chromium } = require('playwright');
     window.ff = (stop) => { const t = performance.now(); while (!stop(s) && performance.now() - t < 40000) { s.step(); if (s.events.length > 40) s.events.splice(0, 30); } s.events.length = 0; return [s.cartS | 0, s.S.end.step, s.time | 0, bots.note]; }; }, +n);
   for (const [i, m] of list.split(',').entries()) {
     const r = await p.evaluate((m) => m[0] === '@' ? (window.t0 = game.sim.time + 1, go(+m.slice(1))) : m[0] === '+' ? (() => { const t = game.sim.time + +m.slice(1); return ff((s) => s.time >= t || s.S.phase === 'results'); })() : m.startsWith('end') ? ff((s) => s.S.end.step >= +m.slice(3)) : m === 'results' ? ff((s) => s.S.end.step === 4 && s.S.end.t > 23.7) : ff((s) => s.cartS >= +m), m);
-    await p.evaluate(() => { game.cam.snap?.(); }); await p.waitForTimeout(m === 'results' ? 3500 : 1100); await p.screenshot({ path: `${out}_${i}.png` }); console.log(m, JSON.stringify(r), await p.evaluate(() => [game.sim.S.end.step, +game.sim.S.end.t.toFixed(1), game.ui.now]));
+    await p.evaluate(() => { game.cam.snap?.(); }); if (m[0] === "@") continue; await p.waitForTimeout(m === "results" ? 3500 : 1100); await p.screenshot({ path: `${out}_${i}.png` }); console.log(m, JSON.stringify(r), await p.evaluate(() => [game.sim.S.end.step, +game.sim.S.end.t.toFixed(1), game.ui.now]));
   } await b.close();
 })();

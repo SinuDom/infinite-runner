@@ -212,6 +212,24 @@ export function buildProps(t: Terrain): Props {
     }
   }
 
+  // Lean-to, shrine and standing stones: the same places as in render/structures.ts.
+  P.camps.forEach((c, i) => {
+    const side = i === 2 ? 1 : -1, put = (ds: number, lat: number, turn: number, f: (at: (x: number, z: number) => [number, number], y: number, yaw: number) => void) => {
+      const q = beside(c.s + ds, lat), yaw = q.yaw + turn, C = Math.cos(yaw), S = Math.sin(yaw);
+      f((x, z) => [q.x + x * C + z * S, q.z - x * S + z * C], G(q.x, q.z), yaw);
+    };
+    if (i === 1) put(-5.5, side * 7.2, side * -Math.PI / 2, (at, y, yaw) => {
+      const [x, z] = at(0, 0), [bx, bz] = at(0, -1); box(x, y + 2.07, z, yaw, 2.75, 0.12, 2.3, undefined, -0.41); box(bx, y + 0.7, bz, yaw, 2.3, 0.75, 0.55);
+      for (const k of [-2.2, 2.2]) { const [px, pz] = at(k, 1.4); cyl(px, y + 1.2, pz, 0.14, 1.3); }
+    });
+    if (i === 2) put(3.5, 7.6, -Math.PI / 2, (at, y, yaw) => {
+      const [x, z] = at(0, 0); box(x, y + 0.2, z, yaw, 2.3, 0.3, 1.7); const [ax, az] = at(0, -0.5); box(ax, y + 1, az, yaw, 0.55, 0.5, 0.35);
+      for (const [px, pz, h] of [[-1.5, 0.8, 2.6], [1.5, 0.8, 2.6], [-1.5, -1.1, 2.6], [1.5, -1.1, 1.2]]) { const [qx, qz] = at(px, pz); cyl(qx, y + 0.5 + h / 2, qz, 0.3, h / 2); }
+      const [lx, lz] = at(0, 0.8); box(lx, y + 3.45, lz, yaw, 2.15, 0.2, 0.36);
+    });
+    if (i === 3) for (const [ds, lat, r] of [[-3, -7.5, 1.6], [2, -8.4, 2.1], [7, -7.6, 1.5]]) put(ds, lat, lat, (at, y) => { const [x, z] = at(0, 0); cyl(x, y + r * 0.5, z, r * 0.8, r * 0.75); });
+  });
+
   // ---- Temple ----
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(TOWER.e + sx * 3.4, TOWER.h + 5, -TOWER.n + sz * 3.4, 0, 0.75, 5.4, 0.75);
   for (const sx of [-1, 1]) {

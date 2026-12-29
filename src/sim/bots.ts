@@ -75,6 +75,8 @@ export class Bots {
       const p = s.players[id];
       if (p.st === PS.Hang) { p.input = { ...p.input, b: B.Jump }; }
     }
+    // Nothing has moved for a long time: do what people would do and go back to the last waystone.
+    if (hypot(c.x - this.wx, c.z - this.wz) > 1.5 || S.lift.line || S.end.step > 0) { this.wx = c.x; this.wz = c.z; this.waitT = 0; } else if ((this.waitT += dt) > 40) { this.waitT = 0; s.command(ids[0], { t: 'return' }); }
     if (S.returning > 0) { ids.forEach((i) => this.idle(i)); return; }
     if (S.end.step > 0) return this.finale(ids);
     if (S.tipped) {
@@ -99,12 +101,13 @@ export class Bots {
     if (this.resting && ((low > 94 && S.wedge) || (!steep && !S.wedge))) this.resting = false;
     const wb = ids[0];
     const held = heldTool(s, wb);
-    const wantWedge = this.wedges && held !== Tool.Wedge && !S.wedge && S.tools[Tool.Wedge].st === 'hook' && !steep && c.speed < 3;
+    const wantWedge = this.wedges && held !== Tool.Wedge && !S.wedge && S.tools[Tool.Wedge].st === 'hook' && (!steep || (this.resting && ids.length > 1)) && c.speed < 3;
 
     ids.forEach((id, k) => {
       const p = s.players[id];
       if (busy(id)) return;
       if (p.st === PS.Ladder) { p.input = { mx: 0, my: 1, yaw: 0, b: 0 }; return; }
+      if (p.st === PS.Hang || p.st === PS.PullUp) return;
       if (p.st !== PS.Walk && p.st !== PS.Grip) { this.idle(id); if (p.st === PS.Sit) this.cmd(id, 'interact'); return; }
       if (k === 0 && wantWedge && c.speed < 0.6) {
         if (p.st === PS.Grip) { this.cmd(id, 'grip'); return; }
@@ -164,6 +167,7 @@ export class Bots {
     });
     // After pulling the wedge out from the handle it hangs on its hook: fetch it again on flat ground.
   }
+  private wx = 0; private wz = 0; private waitT = 0;
   pendingTake = false;
   private backT = 0; private stillT = 0;
 

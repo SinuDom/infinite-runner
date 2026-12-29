@@ -11,7 +11,12 @@
     "build": "tsx scripts/bake.ts && vite build",
     "preview": "tsx scripts/serve.ts",
     "test:sim": "tsx tests/playthrough.ts",
-    "test": "npm run typecheck && npm run test:sim"
+    "test": "npm run typecheck && npm run test:rules && npm run test:returns && npm run test:scraps && npm run test:sim",
+    "test:rules": "tsx tests/rules.ts",
+    "test:scraps": "tsx tests/scraps.ts",
+    "test:returns": "tsx tests/returns.ts",
+    "test:online": "node tests/browser/online.cjs",
+    "test:sound": "node tests/browser/sound.cjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

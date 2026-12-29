@@ -1,0 +1,63 @@
+/** The promises of the design, checked on the real simulation: tsx tests/rules.ts */
+import { newSim } from './world.ts';
+import { ROUTE, sampleAt } from '../src/world/route.ts';
+import { memoryStore } from '../scripts/memory-store.ts';
+import { handleRoom } from '../netlify/lib/room-core.ts';
+
+let bad = 0; const ok = (c: boolean, s: string) => { console.log((c ? 'ok    ' : 'FAIL  ') + s); if (!c) bad++; };
+const seen: any[] = [];
+const run = (sim: any, secs: number, each?: () => void) => { for (let i = 0; i < secs * 60; i++) { each?.(); sim.step(); seen.push(...sim.events.splice(0)); } };
+const make = async (n: number, s: number) => {
+  const sim: any = await newSim(n, n === 1); sim.start(); sim.S.gate = 1; sim.phys.setGate(true); const p = sampleAt(s); sim.S.best = s;
+  sim.cart.place(p.x, sim.phys.floor(p.x, p.y + 3, p.z, 9) + 0.02, p.z, Math.atan2(-p.tx, -p.tz)); sim.hint = -1; sim.parked = true; run(sim, 0.4); sim.on.forEach((q: any) => sim.toCart(q)); seen.length = 0; return sim;
+};
+const grip = (sim: any) => { sim.on.forEach((p: any, i: number) => { const h = [2, 3, 0, 1][i], z = h > 1 ? 2.4 : -2.0, q = sim.cart.at(h & 1 ? 0.55 : -0.55, 0.2, z); sim.setMob(p, q.x, sim.phys.floor(q.x, q.y + 1, q.z, 5) + 0.02, q.z); p.st = 0; sim.command(p.id, { t: 'grip' }); }); return sim.on.filter((p: any) => p.st === 1).length; };
+const push = (sim: any, who: number[], b = 0) => sim.on.forEach((p: any) => { p.input = { mx: 0, my: who.includes(p.id) ? 1 : 0, yaw: sim.cart.yaw, b: b && who.includes(p.id) ? b : 0 }; p.stam = 100; });
+
+const parts: Record<string, () => Promise<void>> = {
+  async strength() {
+    // The steepest and the first steep part of the first ramps.
+    const steep = (lo: number, hi: number) => ROUTE.findIndex((r, i) => { let k = 0; for (let j = 0; j < 14; j++) { const a = ROUTE[i + j], b = ROUTE[i + j + 4]; if (!a || !b) return false; const g = Math.atan2(b.y - a.y, b.s - a.s) * 57.3; if (g < lo || g > hi || a.bridge) return false; k++; } return k === 14; });
+    const i = steep(16, 19); const s = ROUTE[i].s + 3; console.log(`      ramp at ${s.toFixed(0)} m`);
+    for (const n of [2, 3, 4]) {
+      const sim = await make(n, s), g = grip(sim), all = sim.on.map((p: any) => p.id); run(sim, 3, () => push(sim, all)); const v = sim.cart.long, sl = sim.cart.slope;
+      ok(g === n && v > 0.6, `${n} players push up ${sl.toFixed(0)} degrees at ${v.toFixed(2)} m/s`);
+      const z = sim.cartS; sim.command(all[n - 1], { t: 'grip' }); run(sim, 6, () => push(sim, all.slice(0, -1))); const back = sim.cartS - z;
+      if (n === 2) ok(back < -0.5, `2 players: one lets go and the cart rolls back ${(-back).toFixed(1)} m`); else ok(back > -0.6, `${n} players: one lets go, ${back.toFixed(1)} m in six seconds, no roll back at ${sl.toFixed(0)} degrees`);
+    }
+    const sim = await make(2, s); grip(sim); run(sim, 1, () => push(sim, [0, 1])); sim.give(sim.players[0], 1); sim.command(0, { t: 'use' }); run(sim, 1, () => push(sim, [], 0)); ok(sim.S.wedge, 'the wedge goes under from the handle'); const z = sim.cartS; sim.on.forEach((p: any) => p.st === 1 && sim.command(p.id, { t: 'grip' })); run(sim, 5, () => push(sim, [])); ok(Math.abs(sim.cartS - z) < 0.6, 'and holds the cart on the ramp alone');
+  },
+  async zones() {
+    const at = [90, 270, 520, 760, 930, 1200], name = ['Meadow', 'Pines', 'Cliffs', 'Cave', 'Snowfield', 'Steps'];
+    await Promise.all(at.map(async (s, z) => {
+      const sim = await make(2, s); sim.S.wedge = true; const mine: any[] = []; const go = (secs: number) => { for (let i = 0; i < secs * 60; i++) { sim.step(); mine.push(...sim.events.splice(0)); } };
+      sim.react = -99; sim.addNoise(60); go(0.5); const warn = mine.some((e) => e.k === 'warn' && e.i === z); sim.addNoise(60); go(0.3); const kinds = () => mine.map((e) => e.k); const started = z === 1 ? sim.wolves.length === 3 : z === 2 || z === 3 ? sim.boulders.length === 6 || kinds().includes('rocks') : z === 4 ? !!sim.S.aval : kinds().includes('react');
+      ok(warn && started, `${name[z]}: warning at 50 and reaction at 100`); ok(sim.noise <= 31, `${name[z]}: noise back at ${sim.noise.toFixed(0)}`); sim.addNoise(100); go(1); const rep = z === 1 ? sim.wolves.length <= 3 : true; ok(rep, `${name[z]}: no second reaction at once`); go(40);
+      ok(sim.on.every((p: any) => Number.isFinite(p.x) && p.st !== 11) && Number.isFinite(sim.cart.x) && (z !== 1 || sim.wolves.length === 0), `${name[z]}: everybody is back on their feet, bell ${sim.S.bell.toFixed(0)}`);
+    }));
+  },
+  async upgrades() {
+    const sim = await make(2, 205), c = sim.props.camps[0]; sim.setMob(sim.players[0], c.bx + 1.2, c.by + 0.1, c.bz); run(sim, 1); const buy = (i: number) => sim.command(0, { t: 'buy', i });
+    buy(0); ok(sim.S.up === 0, 'nothing to buy without scraps'); sim.S.wallet = 24; const noise = () => { sim.noise = 0; const w = sim.S.wedge; sim.impact(2); sim.S.wedge = w; const n = sim.noise; sim.noise = 0; return n; }, dmg = () => { sim.S.bell = 100; sim.breakT = 0; sim.time += 1; sim.impact(6); return 100 - sim.S.bell; };
+    sim.campMaskOk = sim.S.campMask |= 1; const n0 = noise(), d0 = dmg(); for (let i = 0; i < 6; i++) { sim.setMob(sim.players[0], c.bx + 1.2, c.by + 0.1, c.bz); buy(i); } ok(sim.S.up === 63 && sim.S.wallet === 0, `all six bought for 24 scraps, purse ${sim.S.wallet}`);
+    const n1 = noise(), d1 = dmg(); ok(Math.abs(n1 / n0 - 0.7) < 0.02, `Wool Wrap: noise ${n0} to ${n1.toFixed(1)}`); ok(Math.abs(d1 / d0 - 0.6) < 0.02, `Leaf Springs: damage ${d0} to ${d1.toFixed(1)}`);
+    const { ropeLength } = await import('../src/sim/actions.ts'); ok(ropeLength(sim) === 22, 'Long Rope: 22 m');
+    for (const up of [0, 16]) { const q = await make(2, 178); const i = ROUTE.findIndex((r, j) => r.s > 60 && ROUTE[j + 6] && Math.atan2(ROUTE[j + 6].y - r.y, ROUTE[j + 6].s - r.s) * 57.3 > 16), p = ROUTE[i + 4]; q.S.up = up; q.cart.place(p.x, q.phys.floor(p.x, p.y + 3, p.z, 9) + 0.02, p.z, Math.atan2(-p.tx, -p.tz)); q.hint = -1; q.parked = true; run(q, 0.3); grip(q); q.parked = false; q.command(1, { t: 'grip' }); run(q, 1, () => push(q, [0], 4)); const z = q.cartS; run(q, 6, () => push(q, [0], 4)); const d = q.cartS - z; if (up) ok(d > -0.3, `Hand Brake: one bracing player holds (${d.toFixed(2)} m)`); else console.log(`      without it: ${d.toFixed(2)} m`); }
+    for (const up of [0, 8]) { const q = await make(2, 485); q.S.up = up; q.S.tools[3] = { st: 'used', p: -1, x: 0, y: 0, z: 0, t: 0 }; q.S.lift = { frame: 1, line: true, y: 8, ph: 'up', t: 0 }; run(q, 1); const v = 8 - q.S.lift.y; ok(up ? v < 0.7 : v > 1.5, `Ratchet ${up ? 'fitted' : 'missing'}: the loose line sinks ${v.toFixed(1)} m in a second`); }
+    for (const up of [0, 2]) { const q = await make(2, 1035); q.S.up = up; run(q, 0.3); grip(q); q.parked = false; q.cart.body.setLinvel({ x: 2.4, y: 0, z: 0 }, true); const x = q.cart.x; run(q, 1.2, () => push(q, [])); console.log(`      Iron Rims ${up ? 'on' : 'off'}: slides ${(q.cart.x - x).toFixed(2)} m sideways on the ice`); }
+  },
+  async lost() {
+    // Throw the cart off the path at many places: it must always come to rest somewhere useful.
+    const sim = await make(2, 100); let n = 0, returned = 0, worst = ''; for (let s = 60; s < 1290; s += 41) for (const side of [-1, 1]) {
+      const p = sampleAt(s), yaw = Math.atan2(-p.tx, -p.tz); sim.S.phase = 'run'; sim.S.bell = 100; sim.S.lift = { frame: 0, line: false, y: 0, ph: 'idle', t: 0 }; sim.cart.place(p.x, p.y + 1, p.z, yaw); sim.hint = -1; sim.parked = false; sim.on.forEach((q: any) => sim.toCart(q)); sim.cart.body.setLinvel({ x: -p.tz * side * 11, y: 4, z: p.tx * side * 11 }, true);
+      let back = false; run(sim, 11, () => { if (sim.S.returning > 0) back = true; }); for (let k = 0; k < 6 && Math.hypot(sim.cart.vx, sim.cart.vz) > 0.6; k++) run(sim, 4, () => { if (sim.S.returning > 0) back = true; }); n++; if (back) returned++; const c = sim.cart, still = Math.hypot(c.vx, c.vz) < 1.5, near = Math.min(...ROUTE.filter((_, i) => !(i % 6)).map((r) => Math.hypot(r.x - c.x, (r.y - c.y) * 1.5, r.z - c.z))); if (!Number.isFinite(c.x) || !still || near > 45) { worst += ` s${s}${side > 0 ? 'R' : 'L'} ${near.toFixed(0)} m v${Math.hypot(c.vx, c.vz).toFixed(1)}`; }
+    } ok(!worst, `${n} throws off the path, ${returned} returned by themselves, the rest lies within reach${worst}`);
+    sim.command(0, { t: 'return' }); run(sim, 3); const w = sim.props.waystones[sim.S.ws]; ok(Math.hypot(sim.cart.x - w.cx, sim.cart.z - w.cz) < 1, '"Return to waystone" works from anywhere');
+  },
+  async room() {
+    let now = 1e6; const st = memoryStore(), call = async (b: any) => { const r = await handleRoom(new Request('http://x/api/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof b === 'string' ? b : JSON.stringify(b) }), st, now); return { s: r.status, ...(await r.json() as any) }; };
+    ok((await call('{')).s === 400, 'room: a broken request is refused'); ok((await call({ a: 'join', code: 'ZZZZZ', v: 'x' })).s >= 400, 'room: an unknown code is refused'); ok((await call({ a: 'create', junk: 'x'.repeat(200000) })).s >= 400, 'room: a huge request is refused');
+  },
+};
+async function main() { const want = process.argv.slice(2); for (const k of want.length ? want : Object.keys(parts)) { console.log(k); await parts[k](); } console.log(bad ? `${bad} FAILED` : 'ALL GOOD'); process.exit(bad ? 1 : 0); }
+void main();

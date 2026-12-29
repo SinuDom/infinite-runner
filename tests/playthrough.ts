@@ -1,4 +1,4 @@
-/** Bots play the whole mountain, from the foundry to the final ring. Usage: tsx tests/playthrough.ts [players] [minutes] */
+/** Bots play the whole mountain, from the foundry to the final ring. Usage: tsx tests/playthrough.ts [players] [minutes] [-loud] [-v] */
 import { Bots } from '../src/sim/bots.ts';
 import { ROUTE } from '../src/world/route.ts';
 import { newSim } from './world.ts';
@@ -7,12 +7,15 @@ const n = +(process.argv[2] ?? 2), limit = +(process.argv[3] ?? 40) * 60, verbos
 const sim = await newSim(n, n === 1);
 const bots = new Bots(sim, [...Array(n).keys()]);
 sim.start();
+const loud = process.argv.includes('-loud'); let nextRow = 40;
 const t0 = Date.now();
 let nextLog = 0, lastS = 0, stall = 0, crossed = -1;
 const seen: Record<string, number> = {};
 const zones: string[] = [];
 while (sim.time < limit && sim.S.phase !== 'results') {
   if (Date.now() - t0 > 100000) { console.log('wall clock limit'); break; }
+  // A loud team: the mountain answers every 75 seconds.
+  if (loud && sim.time > nextRow) { nextRow += 75; sim.addNoise(100); }
   bots.step(1 / 60);
   sim.step();
   for (const e of sim.events) {

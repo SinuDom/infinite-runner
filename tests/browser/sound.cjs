@@ -1,0 +1,17 @@
+/** Plays every sound event in the built game and measures it: node tests/browser/sound.cjs */
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: 320, height: 180 } }); const errs = [];
+  p.on('pageerror', (e) => errs.push(String(e.stack).slice(0, 300))); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
+  await p.goto((process.env.URL ?? 'http://localhost:4173/') + '?debug'); await p.waitForFunction(() => window.game, null, { timeout: 60000 });
+  const r = await p.evaluate(async () => {
+    game.stage.render = () => {}; const S = game.sound; S.volumes(1, 1); S.start(); game.practice('Anna', 0, null); while (!S.ready) await new Promise((r) => setTimeout(r, 100));
+    const c = S.ctx, wait = (ms) => new Promise((r) => setTimeout(r, ms)), an = c.createAnalyser(); an.fftSize = 32768; S.master.connect(an); const buf = new Float32Array(an.fftSize), f = new Float32Array(an.frequencyBinCount);
+    const meter = (ms) => new Promise((done) => { const t0 = performance.now(); let peak = 0, sum = 0, n = 0, bad = 0; const go = () => { an.getFloatTimeDomainData(buf); let s = 0; for (let i = buf.length - 4800; i < buf.length; i++) { const v = buf[i]; if (!Number.isFinite(v)) bad++; peak = Math.max(peak, Math.abs(v)); s += v * v; } sum = Math.max(sum, Math.sqrt(s / 4800)); n++; if (performance.now() - t0 < ms) setTimeout(go, 60); else { an.getFloatFrequencyData(f); let a = 0, w = 0; f.forEach((d, i) => { const e = Math.pow(10, d / 10); a += e * i; w += e; }); done([+peak.toFixed(3), +sum.toFixed(3), Math.round(a / w * c.sampleRate / an.fftSize), bad]); } }; go(); });
+    const out = {}; S.mus.disconnect(); out['(quiet yard)'] = await meter(1200); const at = () => { const q = game.sim.players[0]; return { p: 0, x: q.x + 1, y: q.y + 1, z: q.z }; };
+    const L = [['impact', 0.5], ['impact', 1.5], ['impact', 2.5], ['impact', 4], ['shout', 0, 0], ['shout', 0, 1], ['shout', 0, 2], ['shout', 0, 3], ['shout', 0, 4], ...'bite bonk break buried buy camp clip creak deny gate grip hang heave hung icebreak join land left letgo liftdone lifttop linedrop locked miss mount pant ping plate pullin react rescue righted ringpull rocks runaway scrap scream shove shoved spawn splash stow take throw thump tied tipped toolback unwedge warn waystone wedge wedgeloose wolfcrouch wolfscare yelp results'.split(' ').map((k) => [k, 1])];
+    for (const [k, v, i] of L) { S.event({ k, ...at(), v, i: i ?? 0 }, game.session.view, 0); out[k + (k === 'impact' ? v : k === 'shout' ? i : '')] = await meter(420); await wait(60); }
+    await wait(800); S.mus.connect(S.master); S.event({ k: 'finalring', ...at(), v: 100 }, game.session.view, 0); out.finalring = await meter(4000); const end = []; for (let i = 0; i < 3; i++) end.push((await meter(1500))[1]); out['ending music'] = end; return out;
+  });
+  const base = r['(quiet yard)'][1]; for (const [k, v] of Object.entries(r)) console.log(k.padEnd(14), JSON.stringify(v), v[1] < base * 1.12 && k[0] !== '(' && v.length === 4 ? '<- hardly heard' : '', v[0] > 1.6 ? '<- too loud' : ''); console.log('errors', errs); await b.close(); process.exit(errs.length || Object.values(r).some((v) => v[3]) ? 1 : 0);
+})();

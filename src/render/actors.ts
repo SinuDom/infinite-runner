@@ -111,7 +111,7 @@ export class Actors {
       if (!grip && p.id !== me && mine && dist3d(p, mine) < 5) d.look = V(mine.x, mine.y + 1.5, mine.z);
       if (p.st === PS.BellRope) { d.yaw = Math.atan2(at.x - TOWER.e, at.z + TOWER.n); }
       if (p.st === PS.Lost && p.t > 2.4) { m.show(false); shown.delete(info.porter); continue; }
-      m.show(true); m.update(d, dt, time); this.drives[p.id] = d;
+      m.show(Math.hypot(at.x - cam.x, at.y + 1.25 - cam.y, at.z - cam.z) > (p.id === me ? 0.8 : 1.5)); m.update(d, dt, time); this.drives[p.id] = d;
       // Steps: prints, dust and sound.
       const k = Math.floor(m.phase * 2), spd = hypot(d.vx, d.vz); if (k !== this.lastStep[p.id]) { this.lastStep[p.id] = k; if (p.ground && spd > 0.4 && (p.st === PS.Walk || grip)) { const s = this.surface(at.x, at.y, at.z), sd = k ? 0.12 : -0.12, x = at.x + Math.cos(d.yaw) * sd, z = at.z - Math.sin(d.yaw) * sd; if (s === 'snow' || s === 'grass') this.trail.stamp(x, z, 0.24, s === 'snow' ? 0.9 : -0.55); this.onStep(p.id, at.x, at.y, at.z, s, spd > 4.2); if (spd > 4.2 || s === 'snow') this.P.burst(K.Puff, { x, y: at.y + 0.08, z }, s === 'snow' ? 2 : 1, 0.5, 0.5, [0.08, 0.28], 0.55, this.dust(s), { a: 0.6 }); if (s === 'water') this.P.burst(K.Flake, { x, y: at.y + 0.2, z }, 6, 1.4, 2.2, [0.05, 0.03], 0.5, 0xe8f8ff, { g: 9 }); } }
       if (grip && d.slip > 0.6 && Math.random() < dt * 9) { const s = this.surface(at.x, at.y, at.z); this.P.burst(K.Puff, { x: at.x, y: at.y + 0.06, z: at.z }, 1, 0.8, 0.5, [0.09, 0.32], 0.6, this.dust(s), { a: 0.6 }); }

@@ -30,8 +30,8 @@ interface P extends PlayerDyn {
   mob: Mob; input: Input; rest: number; runlock: boolean;
   act: { id: string; t: number; i: number } | null;
   shoutCd: number; shoveCd: number; sup: number; pushV: { x: number; z: number; t: number };
-  edge: { x: number; y: number; z: number; yaw: number } | null;
-  tumbleT: number; hit: number; screamed: boolean; ringT: number; pz: number; mover: Mover; dragBy: number; away: number;
+  edge: { x: number; y: number; z: number; yaw: number; quick?: boolean } | null;
+  tumbleT: number; hit: number; screamed: boolean; ringT: number; pz: number; mover: Mover; dragBy: number; away: number; topY: number; astray: number;
   claim: { x: number; y: number; z: number; age: number } | null;
 }
 
@@ -85,7 +85,7 @@ export class Sim implements World {
     return {
       id, x: a, y, z, yaw: mob.yaw, vx: 0, vy: 0, vz: 0, st: PS.Walk, t: 0, handle: -1, stam: 100, ground: true, mx: 0, my: 0, b: 0,
       mob, input: { mx: 0, my: 0, yaw: 0, b: 0 }, rest: 0, runlock: false, act: null, shoutCd: 0, shoveCd: 0, sup: 0, pushV: { x: 0, z: 0, t: 0 }, edge: null,
-      tumbleT: 0, hit: 0, screamed: false, ringT: -9, pz: 0, mover: new Mover(this.phys), dragBy: -1, away: 0, claim: null,
+      tumbleT: 0, hit: 0, screamed: false, ringT: -9, pz: 0, mover: new Mover(this.phys), dragBy: -1, away: 0, topY: 0, astray: 0, claim: null,
     };
   }
 
@@ -442,7 +442,7 @@ export class Sim implements World {
     this.hint = -1; this.parked = true; this.stuckT = 0;
     this.lastSafeY = w.cy;
     this.emit('returned', { x: w.x, y: w.y, z: w.z });
-    for (const p of this.on) if (dist3d(p, c) > 45 || p.st === PS.Lost) this.toCart(p);
+    for (const p of this.on) if (dist3d(p, c) > 14 || Math.abs(p.y - c.y) > 4 || p.st === PS.Lost || p.st === PS.Hang) this.toCart(p);
   }
   private toCart(p: P) {
     const c = this.cart;
@@ -528,6 +528,7 @@ export class Sim implements World {
     const S = this.S, i = p.input, c = this.cart, T = this.terrain;
     p.t += dt; p.shoutCd -= dt; p.shoveCd -= dt;
     p.mx = i.mx; p.my = i.my; p.b = i.b;
+    p.topY = Math.max(p.y, p.topY - dt * 1.5);
     let use = 0;
     const len = Math.min(1, hypot(i.mx, i.my));
     const gustV = this.gustAt(p.x, p.y, p.z);
@@ -555,6 +556,11 @@ export class Sim implements World {
         if (S.rope.cart && S.tools[Tool.Rope].st === 'held' && S.tools[Tool.Rope].p === p.id) {
           const r = c.at(RING.x, RING.y, RING.z), dx = m.x - r.x, dz = m.z - r.z, d = hypot(dx, dz), L = ropeLength(this);
           if (d > L) { p.mover.move(m, (-dx / d) * (d - L), 0, (-dz / d) * (d - L), true); }
+        }
+        // Jumping at a wall no higher than two metres: pull up onto it.
+        if ((i.b & B.Jump || (m.jumped && m.air < 0.7)) && len > 0.3 && !p.act && p.pushV.t <= 0 && p.stam > 5) {
+          const e = this.ledge(m.x, m.y, m.z, i);
+          if (e) { p.st = PS.PullUp; p.edge = e; p.t = 1.5 * clamp01((1 - (e.y - m.y) / 1.75) / 1.4); p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = e.yaw; this.emit('heave', { p: p.id, x: m.x, y: m.y + 1.4, z: m.z }); break; }
         }
         // Walking off a real drop: catch the edge.
         if (wasG && !m.ground && !m.jumped) {
@@ -607,7 +613,7 @@ export class Sim implements World {
         this.checkLost(p);
         break;
       }
-      case PS.GetUp: if (p.t > 0.7) { p.st = PS.Walk; p.t = 0; this.setMob(p, p.x, p.y, p.z); } break;
+      case PS.GetUp: if (p.t > 0.7) { p.st = PS.Walk; p.t = 0; p.astray = p.topY - p.y > 8 ? 4 : 0; this.setMob(p, p.x, p.y, p.z); } break;
       case PS.Hang: {
         use = 8;
         if (p.stam <= 0) { const e = p.edge; p.st = PS.Tumble; p.t = 0; p.tumbleT = 1.5; p.mob.x = p.x; p.mob.y = p.y; p.mob.z = p.z; p.mob.peak = p.y; p.mob.vx = -Math.sin(e.yaw + Math.PI) * 1.2; p.mob.vz = -Math.cos(e.yaw + Math.PI) * 1.2; p.mob.vy = 0; p.mob.ground = false; p.edge = null; this.emit('yelp', { p: p.id, x: p.x, y: p.y, z: p.z }); this.addNoise(5, p.x, p.y, p.z); }
@@ -617,8 +623,9 @@ export class Sim implements World {
       case PS.PullUp: {
         const e = p.edge;
         if (!e) { p.st = PS.Walk; break; }
-        const k = clamp01(p.t / 1.5);
-        p.y = lerp(e.y - 1.75, e.y, clamp01(k * 1.4)); const h = clamp01(k * 1.6 - 0.6);
+        if (e.quick) p.t += dt * 0.6;
+        const k = clamp01(p.t / 1.5), yy = lerp(e.y - 1.75, e.y, clamp01(k * 1.4));
+        p.y = e.quick ? lerp(p.y, yy, 0.35) : yy; const h = clamp01(k * 1.6 - 0.6);
         p.x = lerp(p.x, e.x, h * 0.2); p.z = lerp(p.z, e.z, h * 0.2);
         if (k >= 1) { this.setMob(p, e.x, e.y, e.z); p.st = PS.Walk; p.t = 0; p.edge = null; }
         break;
@@ -664,12 +671,24 @@ export class Sim implements World {
     if (p.st !== PS.Grip) { p.pz = 0; }
   }
 
+  /** The top of a wall right in front, if a porter can climb it: up to 2 m high, flat, with room to stand. */
+  ledge(x: number, y: number, z: number, i: Input): P['edge'] {
+    const sin = Math.sin(i.yaw), cos = Math.cos(i.yaw), l = hypot(i.mx, i.my) || 1, dx = (cos * i.mx - sin * i.my) / l, dz = (-sin * i.mx - cos * i.my) / l;
+    let wall = null; for (const h of [0.35, 0.9]) { const c = this.phys.cast(x, y + h, z, dx, 0, dz, 0.8); if (c && Math.abs(c.ny) < 0.45 && -(c.nx * dx + c.nz * dz) > 0.5) { wall = c; break; } }
+    if (!wall) return null;
+    const ex = wall.x + dx * 0.42, ez = wall.z + dz * 0.42, top = this.phys.cast(ex, y + 2.45, ez, 0, -1, 0, 2.2), f = top ? top.y : -999;
+    if (f - y < 0.5 || f - y > 2.05 || top.ny < 0.75 || top.tag.startsWith('soft')) return null;
+    if (this.phys.cast(x, y + 1, z, 0, 1, 0, f - y + 0.9) || this.phys.cast(x, f + 0.5, z, dx, 0, dz, wall.t + 0.75) || this.phys.cast(ex, f + 0.1, ez, 0, 1, 0, 1.7)) return null;
+    return { x: ex, y: f, z: ez, yaw: Math.atan2(-dx, -dz), quick: true };
+  }
   private checkLost(p: P) {
     const w = waterLevel(p.x, p.z);
     const deep = w > -900 && p.y < w - 1.25;
     const falling = p.mob.vy < -13 && p.mob.peak - p.y > 20;
     // Far away from everyone: come back by itself.
     p.away = dist2d(p, this.cart) > 160 ? p.away + TICK : 0;
+    // Down at the foot of a cliff the cart is still standing on: no need to walk all the way round.
+    if (p.astray > 0 && p.st === PS.Walk) { p.astray -= TICK; if (this.cart.y - p.y < 6 || this.S.lift.line) p.astray = 0; else if (p.astray <= 0) { this.toCart(p); return; } }
     if (deep || falling || p.y < -30 || p.away > 6) {
       if (deep) this.emit('splash', { x: p.x, y: w, z: p.z, v: 1 });
       this.S.stats[p.id].fall = Math.max(this.S.stats[p.id].fall, p.mob.peak - p.y);
@@ -970,14 +989,14 @@ export class Sim implements World {
 
   // ---------------------------------------------------------------- noise reactions
   private stepNoise(dt: number, sp: (typeof ROUTE)[0]) {
+    const cool = this.time - this.react > 25, full = this.noise >= 100;
     if (this.noise > 0) this.noise = Math.max(0, this.noise - 4 * dt);
-    const cool = this.time - this.react > 25;
     if (this.noise >= 50 && !this.warned && cool) {
       this.warned = true;
       this.emit('warn', { i: this.S.inCamp >= 0 ? 0 : sp.zone, x: this.cart.x, y: this.cart.y, z: this.cart.z });
     }
     if (this.noise < 40) this.warned = false;
-    if (this.noise >= 100 && cool) this.react100();
+    if (full && cool) this.react100();
   }
 
   private stepWolves(dt: number) {
@@ -1124,12 +1143,13 @@ export class Sim implements World {
     const k = this.props.camps.findIndex((q, i) => hypot(c.x - CAMPS[i].e, c.z + CAMPS[i].n) < CAMPS[i].r && Math.abs(c.y - CAMPS[i].h) < 2 && q);
     if (k < 0) { S.inCamp = -1; this.campT = 0; if (this.healed >= 0 && hypot(c.x - CAMPS[this.healed].e, c.z + CAMPS[this.healed].n) > 16) this.healed = -1; } else {
       this.campT = c.speed < 0.3 ? this.campT + dt : 0;
-      if (this.campT > 0.5 && S.inCamp !== k) {
-        S.inCamp = k;
-        const first = !(S.campMask & (1 << k));
+      // Reaching a camp counts at once, the rest by the fire needs a stop.
+      const first = !(S.campMask & (1 << k));
+      if (first || (this.campT > 0.5 && S.inCamp !== k)) {
+        if (this.campT > 0.5) S.inCamp = k;
         S.campMask |= 1 << k;
         if (k > S.camp) S.camp = k;
-        if (this.healed !== k) { this.healed = k; S.bell = Math.min(100, S.bell + 40); }
+        if (this.campT > 0.5 && this.healed !== k) { this.healed = k; S.bell = Math.min(100, S.bell + 40); }
         this.noise = 0;
         this.emit('camp', { i: k, v: first ? 1 : 0, x: this.props.camps[k].fx, y: this.props.camps[k].fy, z: this.props.camps[k].fz });
         if (first) this.teach('camp', 'Rest by the fire, or spend bronze scraps at the workbench.');

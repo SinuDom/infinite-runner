@@ -109,3 +109,4 @@ input.code { font-size: 3em; letter-spacing: .32em; width: 6.6em; text-transform
 #load p { font-size: 1.15em; }
 #black { position: absolute; inset: 0; background: #16202e; opacity: 0; }
 @media (prefers-reduced-motion: reduce) { #bells.hit, #results .medal { animation: none; } }
+#title.shade { background: linear-gradient(90deg, rgba(30,41,58,.70), rgba(30,41,58,.46) 30%, rgba(30,41,58,.05) 56%, rgba(30,41,58,0)); }
