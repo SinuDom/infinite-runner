@@ -101,4 +101,4 @@ The owner chose two of the six ideas above, the giant and the carrying, and aske
 - **Decisions:** two troubles at a time, quiet and slow or quick and loud, who leaves the cart.
 - **Stamina:** steep parts tire more, rests give back less, and in the snow breath returns slowly away from the lantern.
 - **Threats:** faster storm, more wolves and an ambush in the hollow, eyes, ear.
-- **Measured with test players.** On Climb, half-skilled teams of two and four mostly do not reach the top, careful ones do with a third to all of the bell left. On Legend even very good teams sometimes lose just before the end. Stroll still cannot be lost.
+- **Measured with test players.** In a handful of runs per level on Climb, half-skilled teams of two and four did not reach the top, and careful ones did. Alone it is close. On Legend a very good team of four lost just before the end. Stroll still cannot be lost.
