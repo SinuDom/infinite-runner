@@ -13,9 +13,9 @@ export function makeSky(): THREE.Mesh {
       uniform vec3 uCrest, uBase; uniform float uStars;
       varying vec3 vD; layout(location = 0) out vec4 outColor;
       float puff(vec2 p) {
-        vec2 q = vec2(nz(p * 0.31 + 0.17).r, nz(p * 0.27 + 0.61).g) - 0.5;
-        p += q * 0.85;
-        return nz(p * 0.115).r * 0.46 + nz(p * 0.25 + 0.2).g * 0.28 + nz(p * 0.62).b * 0.17 + nz(p * 1.45).a * 0.09;
+        vec2 q = vec2(nz(p * 0.10 + 0.17).r, nz(p * 0.085 + 0.61).r) - 0.5;
+        p += q * vec2(2.3, 1.0);
+        return nz(p * 0.052 + 0.13).r * 0.50 + nz(p * 0.115 + 0.2).r * 0.30 + nz(p * 0.21 + 0.5).g * 0.14 + nz(p * 0.42).b * 0.06;
       }
       void main() {
         vec3 d = normalize(vD);
@@ -27,31 +27,31 @@ export function makeSky(): THREE.Mesh {
         if (uStars > 0.02) {
           vec3 a = abs(d); vec2 s = a.y > max(a.x, a.z) ? d.xz / a.y : a.x > a.z ? d.yz / a.x + 3.0 : d.xy / a.z + 7.0;
           vec2 cell = floor(s * 46.0), f = fract(s * 46.0) - 0.5;
-          vec4 h = nz(cell * 0.01953 + 0.007);
+          vec4 h = fract(sin(vec4(dot(cell, vec2(12.99, 78.23)), dot(cell, vec2(39.35, 11.14)), dot(cell, vec2(73.16, 52.24)), dot(cell, vec2(26.65, 97.31)))) * 43758.55);
           float r = length(f - (h.gb - 0.5) * 0.6);
           float tw = 0.75 + 0.25 * sin(uTime * (1.0 + h.g * 3.0) + h.b * 40.0);
-          col += vec3(0.85, 0.92, 1.0) * smoothstep(0.75, 0.80, h.a) * smoothstep(0.085, 0.03, r) * uStars * tw * smoothstep(0.02, 0.2, up);
+          col += vec3(0.85, 0.92, 1.0) * step(0.90, h.a) * smoothstep(0.05 + 0.07 * h.g, 0.02, r) * (0.45 + 0.75 * h.r) * uStars * tw * smoothstep(0.02, 0.2, up);
           float band = 1.0 - smoothstep(0.0, 0.34, abs(dot(d, normalize(vec3(0.75, 0.35, 0.55)))));
           col += vec3(0.10, 0.13, 0.24) * band * smoothstep(0.40, 0.75, nz(s * 0.6).r) * uStars;
         }
         // Sun or moon.
         float ang = acos(clamp(dot(d, uSunDir), -1.0, 1.0));
         if (uStars > 0.5) {
-          float m = 1.0 - smoothstep(0.066, 0.069, ang);
+          float m = 1.0 - smoothstep(0.0515, 0.0545, ang);
           vec3 u = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.0))), v = cross(u, uSunDir);
-          vec2 q = vec2(dot(d, u), dot(d, v)) / 0.066;
+          vec2 q = vec2(dot(d, u), dot(d, v)) / 0.052;
           float sea = smoothstep(0.52, 0.60, nz(q * 0.19 + 0.37).r);
           col = mix(col, mix(vec3(0.98, 0.97, 0.90), vec3(0.80, 0.84, 0.88), sea * 0.8), m);
-          col += vec3(0.42, 0.55, 0.80) * exp(-max(ang - 0.066, 0.0) * 9.0) * 0.42 * (1.0 - m);
+          col += vec3(0.42, 0.55, 0.80) * exp(-max(ang - 0.052, 0.0) * 9.0) * 0.42 * (1.0 - m);
         } else col += uSunColor * (1.0 - smoothstep(0.030, 0.034, ang)) * 1.2 * (1.0 - uStars);
         // High, streaked clouds on a flat layer.
         if (d.y > 0.015) {
-          vec2 p = d.xz / (d.y + 0.10) * vec2(1.35, 2.3) + uTime * vec2(0.010, 0.003);
+          vec2 p = d.xz / (d.y + 0.12) * vec2(1.15, 2.5) + uTime * vec2(0.010, 0.003);
           float n = puff(p);
-          vec2 toSun = normalize(uSunDir.xz + 0.001) * 0.16;
+          vec2 toSun = normalize(uSunDir.xz + 0.001) * 0.42;
           float n2 = puff(p + toSun);
-          float cover = smoothstep(0.545, 0.60, n) * smoothstep(0.015, 0.10, d.y);
-          float crest = smoothstep(-0.012, 0.014, n - n2 + (0.62 - n) * 0.28);
+          float cover = smoothstep(0.545, 0.595, n) * smoothstep(0.015, 0.10, d.y);
+          float crest = smoothstep(-0.014, 0.016, n - n2 + (0.655 - n) * 0.26);
           vec3 cl = mix(uBase, uCrest, crest);
           cl = mix(cl, col, 0.35 * (1.0 - smoothstep(0.05, 0.28, d.y)));
           col = mix(col, cl, cover * 0.94);
@@ -81,9 +81,9 @@ export function makeSky(): THREE.Mesh {
           float dist = length(t.xz);
           vec2 td = t.xz / max(dist, 1.0);
           float side = abs(d.x * td.y - d.z * td.x) / max(length(d.xz), 0.001), ahead = step(0.0, dot(d.xz, td));
-          float w = 7.0 / max(dist, 30.0);
-          float beam = exp(-side * side / (w * w)) * ahead * smoothstep(t.y / dist - 0.02, t.y / dist + 0.02, d.y / max(length(d.xz), 0.001)) * (1.0 - smoothstep(0.30, 1.15, d.y / max(length(d.xz), 0.001)));
-          col += mix(vec3(1.0, 0.86, 0.55), vec3(0.55, 0.85, 1.0), uStars) * beam * (0.20 + 0.03 * sin(uTime * 0.8)) * (1.0 - uFocus.w) * smoothstep(40.0, 120.0, dist);
+          float w = 11.0 / max(dist, 30.0);
+          float beam = exp(-side * side / (w * w)) * ahead * smoothstep(t.y / dist - 0.02, t.y / dist + 0.02, d.y / max(length(d.xz), 0.001)) * (1.0 - smoothstep(0.12, 0.62, d.y / max(length(d.xz), 0.001)));
+          col += mix(vec3(1.0, 0.86, 0.55), vec3(0.55, 0.85, 1.0), uStars) * beam * (0.17 + 0.03 * sin(uTime * 0.8)) * (1.0 - uFocus.w) * smoothstep(40.0, 120.0, dist);
         }
         outColor = vec4(col, 1.0);
       }`,

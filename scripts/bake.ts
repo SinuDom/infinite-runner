@@ -16,7 +16,7 @@ import {
 const RIDGE: [number, number][] = [
   [-400, -8], [-80, -2], [0, 1], [100, 4], [175, 11], [225, 16], [300, 21], [345, 26], [372, 32], [390, 43], [415, 55],
   [440, 67], [470, 79], [500, 85], [560, 92], [610, 104], [665, 107], [710, 113], [760, 121], [810, 133], [852, 145],
-  [900, 150], [935, 176], [975, 246], [1010, 296], [1050, 262], [1120, 180], [1300, 60], [1600, 0], [6000, -10],
+  [900, 150], [935, 163], [975, 180], [1010, 184], [1050, 168], [1120, 130], [1300, 50], [1600, 0], [6000, -10],
 ];
 const table = (t: [number, number][], x: number) => {
   if (x <= t[0][0]) return t[0][1];
@@ -45,6 +45,13 @@ export function macro(x: number, n: number): number {
   if (far > 0) {
     const pk = Math.pow(clamp01(ridged(x / 760 + 3.7, n / 760, 4, 77) * 1.35 - 0.52), 1.6);
     h = lerp(h, 40 + pk * 640 * (0.6 + 0.4 * smoothstep(1800, 3600, r)), far * 0.92);
+  }
+  // The great peak behind the temple: one simple, sharp triangle that pulls the eye north.
+  const px = x + 26, pn = n - 1520, a = Math.atan2(pn, px), pd = hypot(px, pn) * (1 + 0.10 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 7)) + fbm(x / 90, n / 90, 3, 51) * 46;
+  if (pd < 760) {
+    const k = 1 - Math.max(0, pd) / 760;
+    const c = 520 * (0.72 * k ** 1.55 + 0.28 * k ** 4) + (ridged(x / 130, n / 130, 2, 8) - 0.5) * 44 * k * (1 - k * 0.8);
+    h = h + Math.max(0, c - Math.max(0, h) * 0.55);
   }
   return h;
 }

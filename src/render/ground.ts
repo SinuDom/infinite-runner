@@ -12,7 +12,7 @@ const TERRAIN_FRAG = /* glsl */ `
   float dist = distance(wp, uCam);
   float fine = 1.0 - smoothstep(30.0, 120.0, dist);
   vec3 q = nz(wp.xz * 0.23).rgb, q2 = nz(wp.xz * 0.051 + 0.4).rgb;
-  float up = n.y;
+  float up = n.y; rimS = 0.0;
   edge = mix(0.12, 0.26, smoothstep(0.55, 0.9, up));
   // Grass and forest floor.
   float dry;
@@ -25,16 +25,27 @@ const TERRAIN_FRAG = /* glsl */ `
   float band = nz(vec2((wp.x - wp.z) * 0.006, wp.y * 0.085 + side * 0.10)).r;
   vec3 rock = mix(vec3(0.60, 0.585, 0.515), vec3(0.745, 0.71, 0.615), smoothstep(0.44, 0.52, band));
   rock = mix(rock, vec3(0.53, 0.535, 0.52), smoothstep(0.60, 0.66, side) * 0.55);
-  float crack = nz(vec2((wp.x + wp.z) * 0.09, wp.y * 0.05) + side * 0.05).a;
-  rock *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.035, abs(crack - 0.5))) * fine;
+  float steep0 = smoothstep(0.84, 0.70, up);
+  if (steep0 > 0.01 && dist < 420.0) {
+    float cave0 = smoothstep(0.3, 0.6, b.g);
+    vec3 fc = facet(wp, n, steep0 * (1.0 - smoothstep(260.0, 420.0, dist)) * 0.9);
+    rock *= 0.93 + 0.14 * fc.y;
+    // Worn, light edges on one side and a painted crack in some of the joints.
+    rock *= 1.0 + 0.10 * (1.0 - smoothstep(0.03, 0.09, fc.x)) * step(fc.z, 0.6) * steep0;
+    rock *= 1.0 - 0.26 * (1.0 - smoothstep(0.0, 0.05 * fc.z, fc.x)) * step(0.78, fc.z) * steep0 * (1.0 - smoothstep(50.0, 130.0, dist));
+    rimS = 0.22 * steep0;
+  }
+  g = mix(g, rock, smoothstep(-546.0, -558.0, wp.z + (q.r - 0.5) * 8.0));
   // Bare earth: worn middle, two cart tracks, ragged edge.
   float lat = (a.r - 0.5) * 12.0;
   vec3 earth = mix(vec3(0.70, 0.565, 0.375), vec3(0.79, 0.665, 0.46), smoothstep(0.42, 0.62, q2.r));
-  earth *= 0.95 + 0.09 * smoothstep(0.46, 0.54, q.b);
+  earth *= 0.97 + 0.05 * smoothstep(0.46, 0.54, q.b);
   float rut = 1.0 - smoothstep(0.10, 0.22, abs(abs(lat + (q2.g - 0.5) * 0.5) - 0.88));
   earth *= 1.0 - 0.17 * rut * smoothstep(0.35, 0.65, b.a);
   // Pebbles.
-  earth = mix(earth, vec3(0.80, 0.76, 0.66), smoothstep(0.70, 0.74, nz(wp.xz * 0.41).a) * 0.6 * fine);
+  vec4 pb = nz(wp.xz * 0.33);
+  earth = mix(earth, vec3(0.80, 0.745, 0.62), smoothstep(0.80, 0.83, pb.a * 0.6 + pb.b * 0.4) * 0.75 * fine);
+  earth *= 1.0 - 0.13 * smoothstep(0.24, 0.20, pb.a * 0.6 + pb.g * 0.4) * fine;
   vec3 stone = mix(vec3(0.545, 0.53, 0.47), vec3(0.64, 0.62, 0.54), smoothstep(0.42, 0.58, q2.g));
   float steepK = smoothstep(0.80, 0.66, up + (q.g - 0.5) * 0.16);
   vec3 col = g;
@@ -82,7 +93,6 @@ const TERRAIN_FRAG = /* glsl */ `
   }
   albedo = col;
   ao = a.a;
-  rimS = 0.0;
 `;
 
 export const heightTextures = (t: Terrain, noise: THREE.Texture) => {
@@ -257,8 +267,9 @@ export function caveRoof(t: Terrain): THREE.Mesh {
       float band = nz(vec2((wp.x - wp.z) * 0.006, wp.y * 0.085 + side * 0.10)).r;
       vec3 rock = mix(vec3(0.56, 0.55, 0.49), vec3(0.70, 0.67, 0.585), smoothstep(0.44, 0.54, band));
       float dry; vec3 g = grassRoot(wp.xz, vec4(0.0), dry);
-      albedo = mix(rock, g, smoothstep(0.62, 0.74, n.y + (q - 0.5) * 0.2));
-      albedo = mix(albedo, vec3(0.90, 0.93, 0.985), smoothstep(-508.0, -526.0, wp.z + (q - 0.5) * 16.0) * smoothstep(0.45, 0.6, n.y));
+      float up0 = n.y; if (up0 < 0.8 && distance(wp, uCam) < 150.0) { vec3 fc = facet(up0 < -0.5 ? wp.xzy : wp, n, 0.8); rock *= 0.92 + 0.16 * fc.y; rock *= 1.0 - 0.3 * (1.0 - smoothstep(0.012, 0.03, fc.x)) * step(0.45, fc.z); }
+      albedo = mix(rock, g, smoothstep(0.62, 0.74, up0 + (q - 0.5) * 0.2));
+      albedo = mix(albedo, vec3(0.90, 0.93, 0.985), smoothstep(-508.0, -526.0, wp.z + (q - 0.5) * 16.0) * smoothstep(0.45, 0.6, up0));
       edge = 0.18;`,
   }));
   m.matrixAutoUpdate = false;
