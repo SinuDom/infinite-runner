@@ -25,6 +25,8 @@ export class FollowCamera {
     if (grip && settings.follow && this.idle > 1.1 && Math.abs(wrapAngle(cy - this.yaw)) < 1.9 && Math.abs(c.speed) > 0.15) { this.yaw = lerpAngle(this.yaw, cy, damp(1.1 * smoothstep(1.1, 2.4, this.idle), dt)); this.pitch = lerp(this.pitch, -0.20, damp(0.35, dt)); }
     const target = V(at.x, at.y + 1.55, at.z); let dist = 5;
     if (grip) { const m = cartPoint(c, 0, 1.7, 0); target.lerp(V(m.x, m.y, m.z), 0.62); target.y += 0.35; dist = 8; } else if (p.st === PS.Line) { const m = S.lift.frame === 3 ? V(TOWER.e, TOWER.h + 3 + S.lift.y * 0.8, -TOWER.n) : V(c.x, c.y + 1.4, c.z); target.lerp(m, 0.42); dist = 8.5; } else if (p.st === PS.BellRope) { target.lerp(V(TOWER.e, TOWER.h + 4.2, -TOWER.n), 0.6); dist = 9; } else if (p.st === PS.Sit) dist = 5.4;
+    // Somebody who falls away is watched from the edge, not followed into the rock.
+    if (p.st === PS.Lost && !this.fresh) target.copy(this.pivot);
     const off = Math.abs(target.x - this.pivot.x) + Math.abs(target.z - this.pivot.z) > 14; if (this.fresh || off) { this.pivot.copy(target); this.dist = this.clear = dist; }
     const f = damp(grip ? 9 : 16, dt); this.pivot.x = lerp(this.pivot.x, target.x, f); this.pivot.z = lerp(this.pivot.z, target.z, f); this.pivot.y = lerp(this.pivot.y, target.y, damp(p.ground ? 9 : 14, dt)); this.dist = lerp(this.dist, dist, damp(3, dt));
     const pit = this.pitch - 0.02, cp = Math.cos(pit), dir = V(Math.sin(this.yaw) * cp, -Math.sin(pit) + 0.0, Math.cos(this.yaw) * cp);

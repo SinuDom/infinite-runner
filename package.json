@@ -16,7 +16,8 @@
     "test:scraps": "tsx tests/scraps.ts",
     "test:returns": "tsx tests/returns.ts",
     "test:online": "node tests/browser/online.cjs",
-    "test:sound": "node tests/browser/sound.cjs"
+    "test:sound": "node tests/browser/sound.cjs",
+    "test:menus": "node tests/browser/menus.cjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

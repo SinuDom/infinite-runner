@@ -72,6 +72,7 @@ A direct connection is not possible between some networks, mostly in offices and
 | `npm run test:returns` | Every waystone and camp gives the cart back safely |
 | `npm run test:scraps` | All 20 scraps can be reached |
 | `npm run test:online -- 4 150 2` | Real browsers play together with 150 ms delay and 2 percent loss. Needs Playwright and a running preview |
+| `npm run test:menus` | Saving, starting again, wrong codes, old versions, remapped keys, gamepad. Needs the same |
 | `npm run test:sound` | Plays and measures every sound. Needs Playwright and a running preview |
 
 Add `?lag=150&loss=2` to the address to feel a bad connection yourself, and `?debug` to reach the game from the browser console.

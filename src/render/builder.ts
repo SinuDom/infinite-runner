@@ -115,7 +115,7 @@ export class Builder {
     P.forEach((p, i) => {
       const d = P[Math.min(i + 1, P.length - 1)].clone().sub(P[Math.max(0, i - 1)]).normalize();
       if (i === 0) side = Math.abs(d.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0);
-      const x = side.clone().addScaledVector(d, -side.dot(d)).normalize(), y = d.clone().cross(x); side = x;
+      const x = side.clone().addScaledVector(d, -side.dot(d)); if (x.lengthSq() < 1e-3) { x.set(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).addScaledVector(d, -(Math.abs(d.y) > 0.9 ? d.x : d.y)); } x.normalize(); const y = d.clone().cross(x); side = x;
       if (i) len += p.distanceTo(P[i - 1]);
       const rr = Array.isArray(r) ? r[i] : r;
       for (let s = 0; s <= sides; s++) { const a = (s / sides) * TAU, n = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(y, Math.sin(a)); this.v(p.clone().addScaledVector(n, rr), n, len, (s / sides) * TAU * rr); }

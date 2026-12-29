@@ -118,6 +118,9 @@ vec3 lamps(vec3 wp, vec3 n, vec3 albedo, float wrap) {
   }
   // By day a fire is only a warm hint, at night and in the cave it rules.
   float night = clamp(1.32 - dot(uTint, vec3(0.55)), 0.22, 1.0);
+  // Several fires together, or pale snow beside one, must keep their colour.
+  sum /= max(1.0, max(sum.r, max(sum.g, sum.b)) / 0.95);
+  sum *= 1.0 - 0.52 * smoothstep(0.55, 0.92, albedo.b);
   return sum * albedo * mix(night, 1.0, caveAt(wp));
 }
 vec3 hazeOver(vec3 col, vec3 wp, float amount) {
