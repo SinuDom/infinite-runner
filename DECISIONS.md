@@ -1,0 +1,43 @@
+# Decisions
+
+The design was complete. These are the details it left open, or that had to be settled while building.
+
+## Technology
+
+- **three.js, Rapier and TypeScript instead of a game engine.** A visitor downloads less than 3 MB. An engine export would have used most of the 25 MB limit before the first model.
+- **The mountain is computed before publishing.** `scripts/bake.ts` turns the listed points into terrain, paths and masks, and the browser loads one compressed file.
+- **One simulation, 60 steps per second, on the host.** The tests and Practice run exactly the same code.
+- **Guests walk on their own screen first.** The host follows as long as the position is believable, so walking feels immediate at 150 ms. Grips are shown at once and corrected if the host disagrees.
+- **Delay buffer between 100 and 260 ms.** It grows only on uneven connections.
+- **Room codes** use five letters without I, L, O, B, D, U, V, which are easy to mix up when spoken or read.
+
+## The mountain
+
+- **The temple tower is tall and carries a faint beam of light**, so it can be seen from the yard and every outdoor zone.
+- **Light follows the furthest point the cart has reached,** not a clock.
+- **Anchor posts on the steps** stand between the ramp and the stairs, where they do not block either.
+- **Some scraps sit in cages** that open while somebody, or a dropped tool, rests on a plate nearby. Some are only visible with the lantern, and some are on top of blocks that have to be climbed.
+
+## Playing
+
+- **Steering:** W and S push and pull. A and D turn the cart. The front handles turn it most.
+- **A parked cart** stays where it is after a return, until somebody grips it. Nobody has to run for the wedge first.
+- **The wedge can be pulled out from a back handle,** so a team of two can start again on a ramp.
+- **Climbing ledges:** jump at a wall of up to two metres and the porter pulls up. This works with the normal jump key.
+- **A porter who falls down a cliff** and lands alive comes back beside the cart after about four seconds.
+- **"Return to waystone"** can also be held on T at any time. It gathers the whole team.
+- **Reaching a camp counts even without stopping.** The 40 points of repair need a rest there.
+- **In camps the mountain answers harmlessly.** Birds fly up, nothing else.
+- **Practice and hosted runs are saved separately.**
+- **Awards:** a player without any of the listed achievements gets a friendly one, such as "Best Company".
+
+## Look and sound
+
+- **Reference pictures:** the request mentions a link with 100 more pictures, but no link arrived. The style comes from the seven pictures, the style guide and the shader in the art package.
+- **Quality is chosen automatically** from the measured frame rate: first the resolution changes a little, then grass, shadows and distance. All levels keep the same colours and shadow edges.
+- **A teammate directly in front of the camera is hidden** for that moment.
+- **Lamps do not cast shadows of their own.** The sun or the moon does.
+
+## Publishing
+
+- **Netlify adds a small badge script to sites on its free plan.** The security rules of this site only allow its own scripts, so the badge's inline part is refused and the browser console shows one message about it. The game itself does not cause any console errors.

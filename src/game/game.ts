@@ -152,7 +152,7 @@ export class Game {
   private render() { this.stage.render(this.focus); }
   /** Keep the frame rate: first a little less resolution, then a lower level. */
   private tune(dt: number) {
-    this.frames++; this.acc += dt; if (dt > 0.25) { this.frames = 0; this.acc = 0; return; } if (this.acc < 1.6) return; const ms = (this.acc / this.frames) * 1000; this.fps = 1000 / ms; this.frames = 0; this.acc = 0; if (settings.quality >= 0 || this.stage.pipe.quality !== QUALITY[this.applied]) return; const P = this.stage.pipe;
+    this.frames++; this.acc += dt; if (dt > 1) { this.frames = 0; this.acc = 0; return; } if (this.acc < 1.6) return; const ms = (this.acc / this.frames) * 1000; this.fps = 1000 / ms; this.frames = 0; this.acc = 0; if (settings.quality >= 0 || this.stage.pipe.quality !== QUALITY[this.applied]) return; const P = this.stage.pipe;
     if (ms > 21) { this.good = 0; if (P.scale > 0.75) { P.scale = Math.max(0.7, P.scale - (ms > 32 ? 0.2 : 0.1)); this.resize(); if (this.raised) this.raised = 9; } else if (this.level > 0) { this.level--; P.scale = 0.9; this.quality(); if (this.raised) this.raised = 9; } else if (P.scale > 0.56 && ms > 34) { P.scale = Math.max(0.55, P.scale - 0.1); this.resize(); } }
     else if (ms < 17.6 && this.raised < 9) { if (++this.good > 7) { this.good = 0; this.raised++; if (P.scale < 1) { P.scale = Math.min(1, P.scale + 0.15); this.resize(); } else if (this.level < 2) { this.level++; this.quality(); } } }
   }
