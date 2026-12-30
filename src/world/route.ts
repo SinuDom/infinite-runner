@@ -232,14 +232,21 @@ export function nearestRoute(x: number, y: number, z: number, hint = -1, range =
   }
   return best;
 }
-export function sampleAt(s: number): Sample {
+function before(s: number): number {
   let lo = 0, hi = ROUTE.length - 1;
   s = clamp(s, 0, ROUTE_LENGTH);
   while (lo < hi) {
     const m = (lo + hi + 1) >> 1;
     if (ROUTE[m].s <= s) lo = m; else hi = m - 1;
   }
-  return ROUTE[lo];
+  return lo;
+}
+export const sampleAt = (s: number): Sample => ROUTE[before(s)];
+/** Like sampleAt, but blended between two samples. Everything that moves along the route needs this, or it jumps half a metre at a time. */
+export function along(s: number): Sample {
+  const i = before(s), a = ROUTE[i], b = ROUTE[i + 1]; if (!b) return a;
+  const k = clamp((s - a.s) / (b.s - a.s || 1), 0, 1), tx = lerp(a.tx, b.tx, k), tz = lerp(a.tz, b.tz, k), l = Math.hypot(tx, tz) || 1;
+  return { ...a, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k), tx: tx / l, tz: tz / l, s: lerp(a.s, b.s, k), w: lerp(a.w, b.w, k), slope: lerp(a.slope, b.slope, k) };
 }
 /** Distance along the route of the sample closest to a listed point. */
 export function routeS(e: number, h: number, n: number): number {

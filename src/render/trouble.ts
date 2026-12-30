@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, clamp01, damp, hypot, lerp, noise2, rng, smoothstep, TAU } from '../core/math.ts';
 import { GALE, galeAt, rollAt, thiefAt } from '../sim/trouble.ts';
 import type { World } from '../sim/types.ts';
-import { sampleAt } from '../world/route.ts';
+import { along, sampleAt } from '../world/route.ts';
 import type { Terrain } from '../world/terrain.ts';
 import { Builder, M } from './builder.ts';
 import { uni } from './env.ts';
@@ -41,7 +41,7 @@ export class Storm {
     const gap = cartS - this.s, m0 = sampleAt(Math.max(0, this.s)); this.near = lerp(this.near, smoothstep(46, 4, gap), damp(0.9, dt)); this.inside = lerp(this.inside, gap < 0 && S.inCamp < 0 ? 1 : 0, damp(1.4, dt));
     this.mesh.visible = hypot(m0.x - cam.x, m0.z - cam.z) < 330; const c = w.cart, before = Math.min(0, this.s); if (this.mesh.visible) {
       const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); this.R.forEach((r, i) => {
-        const s = this.s - r[0] - r[3] * 0.5, m = sampleAt(Math.max(0, s)), back = Math.min(0, s - before) + Math.min(0, before), x = m.x - m.tz * r[1] + (s < 0 ? m.tx * back : 0), z = m.z + m.tx * r[1] + (s < 0 ? m.tz * back : 0), g = this.t.height(x, z), y = Math.max(g - 1, m.y - 12) + r[2] + r[3] * 0.25;
+        const s = this.s - r[0] - r[3] * 0.5, m = along(Math.max(0, s)), back = Math.min(0, s - before) + Math.min(0, before), x = m.x - m.tz * r[1] + (s < 0 ? m.tx * back : 0), z = m.z + m.tx * r[1] + (s < 0 ? m.tz * back : 0), g = this.t.height(x, z), y = Math.max(g - 1, m.y - 12) + r[2] + r[3] * 0.25;
         // Bends of the path must not hide the team before the storm really arrives.
         const d = Math.min(hypot(x - c.x, z - c.z), hypot(x - cam.x, z - cam.z)), free = smoothstep(r[3] * 1.2 + 2, r[3] * 1.2 + 9, d), k = r[3] * free * (0.92 + 0.08 * Math.sin(time * 0.8 + r[4])) * (1 - 0.35 * r[0] / 62); e.set(time * 0.06 + r[4], r[4] + time * 0.04, 0); this.mesh.setMatrixAt(i, M.compose(V(x, y, z), q.setFromEuler(e), V(k * 1.25, k * 0.82, k * 1.25)));
         if (i < 26 && k > 1 && Math.random() < dt * 0.5) P.add(K.Puff, { x, y: g + 0.8, z }, [m.tx * 4, 0.8, m.tz * 4], [1, 4.2], 2.4, 0x8d8ba8, { a: 0.4 });

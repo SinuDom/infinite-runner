@@ -102,3 +102,8 @@ The owner chose two of the six ideas above, the giant and the carrying, and aske
 - **Stamina:** steep parts tire more, rests give back less, and in the snow breath returns slowly away from the lantern.
 - **Threats:** faster storm, more wolves and an ambush in the hollow, eyes, ear.
 - **Measured with test players.** In a handful of runs per level on Climb, half-skilled teams of two and four did not reach the top, and careful ones did. Alone it is close. On Legend a very good team of four lost just before the end. Stroll still cannot be lost.
+
+### Two things that felt wrong (after playing)
+
+- **Standing still means standing still.** The small push that keeps feet on the ground was turned into a slow slide on every hill. Now nobody moves without walking, wind or a shove, on everything up to 50 degrees, which is also the steepest ground anybody can walk up. Steeper rock is still slippery.
+- **Carrying the bell glides.** The poles followed the points of the road, which lie half a metre apart, so everybody stood still and then hopped. The place is now blended between the points, and the walking steps fit the speed. The rolling boulders and the storm front had the same fault and got the same repair.

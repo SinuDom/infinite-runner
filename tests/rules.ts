@@ -84,6 +84,18 @@ const parts: Record<string, () => Promise<void>> = {
     { const q = await start(2, 0); corners(q); run(q, 14, () => walk(q, 1, Math.hypot(q.rig.a, q.rig.b) > 0.3 && !PLACES[0].duck.some((d) => Math.abs(d - (q.rig.s + 1.75)) < 1) ? 4 : 0)); ok(has('bonk'), 'trunk: whoever does not duck gets a bump'); }
     void hold;
   },
+  /** Feet that hold on a hill, and a load that glides instead of hopping. */
+  async steady() {
+    const sim = await make(1, 90), m = sim.players[0].mob, still = { mx: 0, my: 0, yaw: 0, b: 0 }; let n = 0, hill = 0, worst = 0, at = 0;
+    for (let s = 30; s < 1300; s += 11) for (const lat of [0, 2, -2]) {
+      const q = sampleAt(s), x = q.x - q.tz * lat, z = q.z + q.tx * lat, y = sim.phys.floor(x, q.y + 1.5, z, 5); if (y < -900) continue;
+      Object.assign(m, { x, y: y + 0.02, z, vx: 0, vy: 0, vz: 0, ground: true, peak: y, air: 0, jumped: false }); for (let i = 0; i < 40; i++) sim.players[0].mover.step(m, still, 1 / 60, true);
+      const h = sim.phys.cast(m.x, m.y + 1, m.z, 0, -1, 0, 3), deg = h ? Math.acos(Math.min(1, h.ny)) * 57.3 : 0; if (!m.ground || deg > 40) continue; const a = { x: m.x, z: m.z }; for (let i = 0; i < 180; i++) sim.players[0].mover.step(m, still, 1 / 60, true);
+      const d = Math.hypot(m.x - a.x, m.z - a.z); n++; if (deg > 8) hill++; if (d > worst) { worst = d; at = s; }
+    }
+    ok(n > 200 && hill > 40 && worst < 0.03, `standing still: ${n} spots, ${hill} of them on a hill, the worst moves ${(worst * 100).toFixed(1)} cm in three seconds (at ${at} m)`);
+    for (const P of PLACES) { let top = 0, last: any = null; for (let s = P.s0; s < P.s1; s += 0.02) { const q = rigPoint({ s, lat: 0, yaw: 0, a: 0, b: 0, h: 1, v: 1, cs: 0 }, CORNERS[2].x, CORNERS[2].z); if (last) top = Math.max(top, Math.hypot(q.x - last.x, q.z - last.z)); last = q; } ok(top < 0.05, `carrying over the ${P.kind}: 2 cm forward moves a porter by at most ${(top * 100).toFixed(1)} cm`); }
+  },
   async trouble() {
     // Every kind of trouble starts, does what it threatens, and ends again.
     const has = (k: string) => seen.some((e) => e.k === k), one = async (n = 3, at = 128) => { const q = await make(n, at); q.trouble.next = 9999; q.S.storm = at - 300; return q; };

@@ -1,5 +1,5 @@
 /** Where the giant shows itself, and where the bell has to be carried by hand. Route metres. */
-import { sampleAt } from './route.ts';
+import { along } from './route.ts';
 
 /** The ledge road runs over its chest. */
 export const CHEST = { a: 496, b: 640, x: 26, z: -396, r: 92 };
@@ -20,4 +20,4 @@ export const PLACES: Place[] = [
 /** Middle of the boards at a route metre. */
 export const boardLat = (p: Place, s: number) => { const q = Math.max(0, Math.min(p.b - p.a, s - p.a)), e = Math.min(1, q / 3, (p.b - p.a - q) / 3); return p.amp * Math.sin(q * p.k) * Math.max(0, e); };
 /** A place beside the route. Positive lat is to the right. */
-export function spot(s: number, lat: number) { const p = sampleAt(s); return { x: p.x - p.tz * lat, y: p.y, z: p.z + p.tx * lat, yaw: Math.atan2(-p.tx, -p.tz), tx: p.tx, tz: p.tz, slope: p.slope }; }
+export function spot(s: number, lat: number) { const p = along(s); return { x: p.x - p.tz * lat, y: p.y, z: p.z + p.tx * lat, yaw: Math.atan2(-p.tx, -p.tz), tx: p.tx, tz: p.tz, slope: p.slope }; }

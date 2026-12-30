@@ -4,7 +4,7 @@
  */
 import { clamp, clamp01, dist2d, hypot, lerp, rng } from '../core/math.ts';
 import { CAMPS, LIFTS } from '../world/layout.ts';
-import { nearestRoute, ROUTE, ROUTE_LENGTH, sampleAt } from '../world/route.ts';
+import { along, nearestRoute, ROUTE, ROUTE_LENGTH, sampleAt } from '../world/route.ts';
 import { HAND } from '../world/places.ts';
 import type { Sim } from './sim.ts';
 import { PS, Tool, type Roll, type Shared, type Thief } from './types.ts';
@@ -25,7 +25,7 @@ const CAMP_S = CAMPS.map((c) => { let best = 0, d = 1e9; for (const r of ROUTE) 
 
 /** Place of a boulder rolling down the path, the same on every screen. */
 export function rollAt(r: Roll, time: number) {
-  const t = Math.max(0, time - r.t), s = Math.max(0, r.s - r.v * t), m = sampleAt(s); let lat = r.lat + Math.sin(s * 0.3 + r.id) * 0.45, y = m.y;
+  const t = Math.max(0, time - r.t), s = Math.max(0, r.s - r.v * t), m = along(s); let lat = r.lat + Math.sin(s * 0.3 + r.id) * 0.45, y = m.y;
   if (r.off) { const q = Math.max(0, time - r.off); lat += r.side * (2 + q * 7) * Math.min(1, q * 2); y += Math.max(-14, 1.6 * q * 3 - 7 * q * q); }
   return { s, x: m.x - m.tz * lat, y: y + 0.72, z: m.z + m.tx * lat, tx: m.tx, tz: m.tz };
 }

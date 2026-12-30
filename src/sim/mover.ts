@@ -6,6 +6,8 @@ import { B, type Input } from './types.ts';
 export const WALK = 3.5, RUN = 5.5, JUMP_V = Math.sqrt(2 * 16 * 1.1), GRAVITY = 16;
 const HALF = 0.55, RAD = 0.3, OFF = 0.03;
 export const FOOT = HALF + RAD + OFF;
+/** Steepest ground that still holds somebody who stands still: 50 degrees, as steep as anybody can walk up. */
+const STAND = Math.tan(50 * Math.PI / 180);
 
 export interface Mob { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; ground: boolean; peak: number; air: number; jumped: boolean; sx: number; sy: number; sz: number }
 export const newMob = (x = 0, y = 0, z = 0): Mob => ({ x, y, z, yaw: 0, vx: 0, vy: 0, vz: 0, ground: true, peak: y, air: 0, jumped: false, sx: x, sy: y, sz: z });
@@ -55,7 +57,12 @@ export class Mover {
     m.vy = Math.max(m.vy, -32);
     const y0 = m.y;
     const was = m.ground;
+    // Nobody is walking or being pushed: the feet stay where they are, also on a hill.
+    const rest = was && m.vy <= 0 && len <= 0.05 && hypot(windX, windZ) < 0.05 && hypot(m.vx, m.vz) < 0.2, x0 = m.x, z0 = m.z;
+    if (rest) m.vx = m.vz = 0;
     const hit = this.move(m, m.vx * dt, m.vy * dt, m.vz * dt, was && m.vy <= 0);
+    // Gravity turned into a small step downhill. Take it back, unless the slope is too steep to stand on.
+    if (rest && hit) { const slid = hypot(m.x - x0, m.z - z0), down = y0 - m.y; if (slid < 0.05 && down > -0.002 && down <= slid * STAND + 0.0005) { m.x = x0; m.y = y0; m.z = z0; } }
     let fell = 0;
     if (hit && m.vy <= 0) {
       if (!was) fell = Math.max(0, m.peak - m.y);
